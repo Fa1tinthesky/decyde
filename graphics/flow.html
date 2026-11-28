@@ -1,0 +1,42 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="style.css">
+<style>
+.row{display:grid;grid-template-columns:1fr 60px 1.15fr 60px 1fr;align-items:center;margin-top:40px;flex:1}
+.col{display:flex;flex-direction:column;gap:16px}
+.col h3{color:var(--muted);font-size:16px;letter-spacing:.1em;text-transform:uppercase;margin-bottom:4px}
+.b{background:var(--panel);border:1px solid var(--line);border-left:6px solid var(--c);border-radius:12px;padding:16px 18px}
+.b b{font-size:21px;display:block}.b span{color:var(--muted);font-size:16px}
+.eng{background:linear-gradient(160deg,#13213d,#0f1a30);border:2px solid #38bdf8;border-radius:20px;padding:26px 28px}
+.eng h2{font-size:30px;margin-bottom:14px}
+.eng li{list-style:none;font-size:19px;padding:9px 0;border-top:1px solid var(--line)}
+.eng li:first-child{border-top:none}
+.arrow{font-size:46px;color:#38bdf8;text-align:center}
+.opt{border-style:dashed}
+</style></head><body><div class="wrap">
+<h1>How Cable Watch works</h1>
+<div class="sub">Four data sources → one rule engine → alerts for the people who protect the seabed</div>
+<div class="row">
+<div class="col"><h3>Data in</h3>
+<div class="b" style="--c:var(--cab)"><b>Live ship positions</b><span>Fintraffic Digitraffic AIS · free</span></div>
+<div class="b" style="--c:var(--wind)"><b>Satellite radar</b><span>Copernicus Sentinel-1 via CDSE · CASSINI-provided</span></div>
+<div class="b" style="--c:var(--gas)"><b>Seabed routes</b><span>Cables · pipelines · wind farms (EMODnet, TeleGeography)</span></div>
+<div class="b opt" style="--c:var(--kin)"><b>Signal location <em style="font-weight:400;color:var(--muted)">(optional)</em></b><span>Kinéis Kintrust · AIS spoofing check</span></div>
+</div>
+<div class="arrow">→</div>
+<div class="eng"><h2>Cable Watch engine</h2><ul>
+<li>📍 Ship within ~1 km of infrastructure</li>
+<li>🐢 Slow / anchored there for X minutes</li>
+<li>〰️ Zig-zag or anchor-drag pattern</li>
+<li>📴 AIS goes silent near a cable</li>
+<li>🛰️ Radar ship with no AIS = <b>dark</b></li>
+<li>🎭 Claimed ≠ real position = <b>lying</b></li>
+</ul></div>
+<div class="arrow">→</div>
+<div class="col"><h3>Out</h3>
+<div class="b" style="--c:var(--flag)"><b>Live alert</b><span>"Tanker X anchored over a cable for 40 min"</span></div>
+<div class="b" style="--c:var(--cab)"><b>Map dashboard</b><span>Every ship above every cable</span></div>
+<div class="b" style="--c:var(--inc)"><b>Evidence log</b><span>Timeline + radar image for investigators</span></div>
+<h3 style="margin-top:14px">For</h3>
+<div style="font-size:19px;line-height:1.6">Coast guards &amp; navies · Grid / cable operators · Insurers</div>
+</div>
+</div>
+</div></body></html>

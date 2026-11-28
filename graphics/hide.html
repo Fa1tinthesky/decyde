@@ -1,0 +1,58 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="style.css">
+<style>
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:24px;margin-top:56px}
+.c{min-height:600px}
+.c{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:28px;display:flex;flex-direction:column}
+.c h2{font-size:28px;margin:18px 0 6px}
+.c p{color:var(--muted);font-size:19px;line-height:1.45}
+.who{margin-top:auto;padding-top:22px;border-top:1px solid var(--line)}
+.who small{color:var(--muted);font-size:15px;text-transform:uppercase;letter-spacing:.08em}
+.who b{display:block;font-size:24px;margin-top:6px}
+svg{width:100%;height:190px}
+</style></head><body><div class="wrap">
+<h1>How a ship hides, and what catches it</h1>
+<div class="sub">Every ship broadcasts AIS: "I'm ship X, here, going this fast." Bad actors bend that in three ways.</div>
+<div class="grid">
+
+<div class="c"><svg viewBox="0 0 300 190">
+<path d="M0 150 Q75 140 150 150 T300 150 V190 H0Z" fill="#0f2a44"/>
+<path d="M90 120 h120 l-18 30 h-84z" fill="#94a3b8"/><rect x="130" y="95" width="40" height="25" fill="#cbd5e1"/>
+<g stroke="#38bdf8" stroke-width="4" fill="none"><path d="M162 80 a16 16 0 0 0 -24 0"/><path d="M175 66 a35 35 0 0 0 -50 0"/><path d="M190 50 a58 58 0 0 0 -80 0"/></g>
+<text x="150" y="28" fill="#38bdf8" font-size="18" text-anchor="middle" font-weight="700">"I'm here" ✓</text></svg>
+<h2>Honest</h2><p>Broadcasts its true position. The vast majority of traffic: the baseline.</p>
+<div class="who"><small>Seen by</small><b style="color:var(--cab)">AIS feed (Digitraffic)</b></div></div>
+
+<div class="c"><svg viewBox="0 0 300 190">
+<defs><marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10z" fill="#a78bfa"/></marker></defs>
+<path d="M0 150 Q75 140 150 150 T300 150 V190 H0Z" fill="#0f2a44"/>
+<path d="M30 120 h110 l-16 30 h-78z" fill="#94a3b8"/><rect x="66" y="96" width="36" height="24" fill="#cbd5e1"/>
+<path d="M200 120 h80 l-12 30 h-56z" fill="none" stroke="#a78bfa" stroke-width="2.5" stroke-dasharray="6 5"/>
+<path d="M115 90 C150 45 200 45 232 100" stroke="#a78bfa" stroke-width="3" fill="none" marker-end="url(#a)"/>
+<text x="240" y="170" fill="#a78bfa" font-size="16" text-anchor="middle">claimed</text>
+<text x="84" y="85" fill="#e6edf7" font-size="16" text-anchor="middle">real</text>
+<text x="150" y="28" fill="#ef4444" font-size="18" text-anchor="middle" font-weight="700">positions don't match</text></svg>
+<h2>Lying</h2><p>Broadcasts a <b>fake position</b>, e.g. claims to be 20 km away while sitting on a cable.</p>
+<div class="who"><small>Caught by</small><b style="color:var(--kin)">Kinéis (locates the radio signal)</b></div></div>
+
+<div class="c"><svg viewBox="0 0 300 190">
+<path d="M0 150 Q75 140 150 150 T300 150 V190 H0Z" fill="#0f2a44"/>
+<path d="M90 120 h120 l-18 30 h-84z" fill="#334155"/><rect x="130" y="95" width="40" height="25" fill="#475569"/>
+<line x1="125" y1="45" x2="175" y2="85" stroke="#ef4444" stroke-width="5"/><line x1="175" y1="45" x2="125" y2="85" stroke="#ef4444" stroke-width="5"/>
+<rect x="215" y="8" width="70" height="26" rx="4" fill="#34d399"/><path d="M250 34 L205 118" stroke="#34d399" stroke-width="2" stroke-dasharray="4 4"/>
+<text x="250" y="26" fill="#0b1220" font-size="14" text-anchor="middle" font-weight="700">RADAR</text></svg>
+<h2>Silent</h2><p>Turns AIS <b>off</b>: a "dark" ship. Invisible to tracking maps, but not to radar.</p>
+<div class="who"><small>Caught by</small><b style="color:var(--wind)">Sentinel-1 radar (Copernicus)</b></div></div>
+
+<div class="c"><svg viewBox="0 0 300 190">
+<rect x="0" y="62" width="300" height="128" fill="#0f2a44"/>
+<path d="M60 40 h120 l-18 22 h-84z" fill="#94a3b8"/>
+<path d="M150 60 L210 150" stroke="#cbd5e1" stroke-width="2"/><path d="M200 150 l10 0 l5 10 l-15 0z" fill="#cbd5e1"/>
+<line x1="0" y1="168" x2="300" y2="168" stroke="#38bdf8" stroke-width="5"/>
+<path d="M30 155 Q60 148 90 155 T150 155 T210 155" stroke="#ef4444" stroke-width="3" fill="none" stroke-dasharray="6 6"/>
+<text x="150" y="26" fill="#ef4444" font-size="18" text-anchor="middle" font-weight="700">slow + anchor down</text></svg>
+<h2>Dragging</h2><p>Moves slowly over a cable with the anchor down. Looks normal, does the damage.</p>
+<div class="who"><small>Caught by</small><b style="color:var(--flag)">Cable Watch movement rules</b></div></div>
+
+</div>
+<div class="foot" style="margin-top:28px;font-size:20px;color:var(--text)">Cable Watch combines all four signals into one alert per ship.</div>
+</div></body></html>

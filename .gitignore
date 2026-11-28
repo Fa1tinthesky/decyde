@@ -1,0 +1,6 @@
+# secrets — Verhaert device token
+att/.env
+graphics/att-config.js
+# local tooling / scratch
+__pycache__/
+*.pyc
