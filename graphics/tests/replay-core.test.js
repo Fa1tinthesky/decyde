@@ -22,6 +22,15 @@ test('elapsedFor is the clamped inverse of simTimeAt', () => {
   assert.strictEqual(RC.elapsedFor(scene, P('2030-01-01T00:00:00Z')), 36);
 });
 
+test('pace keyframes make sim time piecewise linear, and elapsedFor inverts it', () => {
+  const paced = { ...scene, pace: [[0, '2024-11-17T05:00:00Z'], [10, '2024-11-17T06:00:00Z'], [36, '2024-11-18T04:00:00Z']] };
+  assert.strictEqual(RC.simTimeAt(paced, 5), P('2024-11-17T05:30:00Z'));
+  assert.strictEqual(RC.simTimeAt(paced, 10), P('2024-11-17T06:00:00Z'));
+  assert.strictEqual(RC.elapsedFor(paced, P('2024-11-17T05:30:00Z')), 5);
+  assert.strictEqual(RC.simTimeAt(paced, 99), P(scene.end));
+  assert.strictEqual(RC.elapsedFor(paced, P('2030-01-01T00:00:00Z')), 36);
+});
+
 test('positionAt interpolates and takes ais/sog from the earlier sample', () => {
   const pts = [
     { t: '2024-11-17T00:00:00Z', lat: 0, lon: 0, sog: 10, ais: true },

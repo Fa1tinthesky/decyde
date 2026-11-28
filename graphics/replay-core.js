@@ -5,14 +5,23 @@
   const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
   const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 
+  // scene.pace = [[elapsedS, isoTime], ...] keyframes; without it, time runs linearly start→end
+  const keys = (scene) => (scene.pace || [[0, scene.start], [scene.durationS, scene.end]]).map(([e, t]) => [e, P(t)]);
+
   function simTimeAt(scene, elapsedS) {
-    const a = P(scene.start), b = P(scene.end);
-    return a + (b - a) * clamp(elapsedS / scene.durationS, 0, 1);
+    const k = keys(scene), e = clamp(elapsedS, 0, scene.durationS);
+    for (let i = 1; i < k.length; i++) {
+      if (e <= k[i][0]) return k[i - 1][1] + ((k[i][1] - k[i - 1][1]) * (e - k[i - 1][0])) / (k[i][0] - k[i - 1][0]);
+    }
+    return k[k.length - 1][1];
   }
 
   function elapsedFor(scene, tMs) {
-    const a = P(scene.start), b = P(scene.end);
-    return scene.durationS * clamp((tMs - a) / (b - a), 0, 1);
+    const k = keys(scene), t = clamp(tMs, k[0][1], k[k.length - 1][1]);
+    for (let i = 1; i < k.length; i++) {
+      if (t <= k[i][1]) return k[i - 1][0] + ((k[i][0] - k[i - 1][0]) * (t - k[i - 1][1])) / (k[i][1] - k[i - 1][1]);
+    }
+    return scene.durationS;
   }
 
   function positionAt(pts, tMs) {

@@ -4,7 +4,6 @@
   const P = (t) => (typeof t === 'number' ? t : Date.parse(t));
   const C = { cab: '#38bdf8', gas: '#f59e0b', flag: '#ef4444', kin: '#a78bfa', inc: '#facc15', grey: '#64748b', bg: '#0b1220', l: ['#34d399', '#facc15', '#fb923c', '#ef4444'] };
   const km = (a, b) => L.latLng(a).distanceTo(L.latLng(b)) / 1000;
-  const hhmm = (t) => new Date(t).toISOString().slice(11, 16);
 
   // ---------- map + static layers ----------
   const map = L.map('map', { zoomControl: false, zoomSnap: 0.25, keyboard: false, attributionControl: true });
@@ -25,8 +24,9 @@
     return L.divIcon({ className: `mlbl ${cls || ''}`, html: `${title}${sub ? `<small>${sub}</small>` : ''}`, iconSize: null, iconAnchor: anchor || [-14, 10] });
   }
   const pin = (at, icon, layerTo) => L.marker(at, { icon, interactive: false, keyboard: false }).addTo(layerTo || overlay);
-  pin(S.cables.bcs[Math.round((S.cables.bcs.length - 1) * 0.25)], label('BCS East-West Interlink', 'Lithuania–Gotland', '', [-10, 34]), base);
-  pin([57.1, 19.95], label('C-Lion1', 'Helsinki–Rostock', '', [-10, 8]), base);
+  const bcsName = pin(S.cables.bcs[Math.round((S.cables.bcs.length - 1) * 0.25)], label('BCS East-West Interlink', 'Lithuania–Gotland', '', [-10, 34]), base);
+  const clionLbl = S.cables.clion.reduce((m, p) => (Math.abs(p[1] - 15.3) < Math.abs(m[1] - 15.3) ? p : m));
+  const clionName = pin(clionLbl, label('C-Lion1', 'Helsinki–Rostock', '', [-6, 50]), base);
 
   const buoyMk = {};
   S.buoys.forEach((b) => {
@@ -56,40 +56,39 @@
   // ---------- push (Task 6) ----------
   const pusher = window.createPusher ? createPusher({ fetchImpl: window.fetch.bind(window), cfg: window.ATT }) : null;
   const PHONE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M10.5 18.5h3"/></svg>';
-  function chip(result) {
+  function chip(result, e) {
     const el = $('pushchip');
-    if (result === 'sent') { el.className = 'sent'; el.innerHTML = `${PHONE}Phones notified · ${hhmm(state.t)} UTC`; }
+    if (result === 'sent') { el.className = 'sent'; el.innerHTML = `${PHONE}Phones notified · ${e.t.slice(11, 16)} UTC alert`; }
     else if (result === 'offline') { el.className = 'offline'; el.innerHTML = `${PHONE}Push offline · replay continues`; }
   }
 
   // ---------- state ----------
   const state = { key: null, sc: null, run: 0, elapsed: 0, playing: false, t: 0, fired: new Set(), shown: -1, sel: null, outcome: false };
-  let ship = null, cg = null, trackLines = [], bgMk = [], tick = 0, satTimer = null;
+  let ship = null, cg = null, trackLines = [], bgMk = [], tick = 0;
 
   function clearOverlays() {
     [overlay, trackLayer, shipLayer, bgLayer].forEach((l) => l.clearLayers());
     resetBuoys();
+    [bcsName, clionName].forEach((l) => { if (!base.hasLayer(l)) base.addLayer(l); });
     ship = cg = null; trackLines = []; bgMk = [];
-    state.fired = new Set(); state.jam = false; state.revealed = false; state.frozenAt = null;
+    state.fired = new Set(); state.transient = []; state.jam = false; state.revealed = false; state.frozenAt = null;
     $('outcome').className = ''; state.outcome = false;
   }
 
   function loadScene(key) {
     const sc = S.scenes[key];
     if (!sc) return;
-    if (pusher) pusher.clear().then(() => {}); // fire and forget: never stall the replay on the network
+    const run = state.run + 1;
+    if (pusher) pusher.clear().then((r) => { if (r === 'offline' && run === state.run) chip('offline'); }); // never awaited: the replay must not stall on the network
     state.key = key; state.sc = sc; state.run += 1; state.elapsed = 0; state.shown = -1; state.sel = null;
     clearOverlays();
     $('pushchip').className = '';
     document.querySelectorAll('#scenes button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.scene === key)));
     $('label').textContent = sc.label;
-    $('label').className = sc.label.startsWith('SIM') ? 'sim' : '';
-    $('scnTitle').textContent = sc.title;
-    map.setView(sc.camera.center, sc.camera.zoom, { animate: false });
+    $('label').className = sc.label.includes('SIMULATED') ? 'sim' : '';
+    map.setView(sc.camera.center, sc.camera.zoom - ($('map').clientWidth < 1100 ? 0.5 : 0), { animate: false }); // small projectors see the same story
     buildSceneActors(sc);
     buildTicks(sc);
-    const ratio = Math.round((P(sc.end) - P(sc.start)) / 1000 / sc.durationS);
-    $('speed').textContent = `×${ratio.toLocaleString('en')} · 1 s = ${Math.round(ratio / 60)} min`;
     renderFeed(true);
     play();
   }
@@ -105,8 +104,8 @@
 
   // ---------- timeline ----------
   function buildTicks(sc) {
-    const box = $('ticks'); box.innerHTML = '';
-    const lastLabel = { above: -100, below: -100 };
+    const box = $('ticks'); box.innerHTML = ''; box.classList.remove('bought');
+    const lastLabel = { above: -1e4, below: -1e4 }, widthPx = box.clientWidth || 600;
     const shortTitle = (e) => (e.kind === 'cut' ? `${e.ref === 'bcs' ? 'BCS' : 'C-Lion1'} cut` : e.kind === 'ghost' ? 'C-Lion1 saved' : RC.LEVELS[e.level]);
     sc.events.forEach((e, i) => {
       if (!['cut', 'ghost', 'alert', 'pass'].includes(e.kind)) return;
@@ -114,12 +113,21 @@
       const tk = document.createElement('i');
       tk.className = `tk ${e.kind}`; tk.style.left = `${x}%`; box.appendChild(tk);
       const row = e.kind === 'alert' ? 'above' : 'below';
-      if (e.kind !== 'pass' && x - lastLabel[row] > 8) {
+      if (e.kind !== 'pass' && ((x - lastLabel[row]) / 100) * widthPx > 96) { // label widths are ~70-90px
         const tl = document.createElement('span');
         tl.className = `tl ${row} ${e.kind === 'alert' ? `l${e.level}` : 'cut'}`; tl.style.left = `${x}%`; tl.textContent = shortTitle(e);
         box.appendChild(tl); lastLabel[row] = x;
       }
     });
+    const firstAlert = sc.events.find((e) => e.kind === 'alert'), ghost = sc.events.find((e) => e.kind === 'ghost');
+    if (firstAlert && ghost) {
+      const x1 = (RC.elapsedFor(sc, P(firstAlert.t)) / sc.durationS) * 100, x2 = (RC.elapsedFor(sc, P(ghost.t)) / sc.durationS) * 100;
+      const mins = Math.round((P(ghost.t) - P(firstAlert.t)) / 60e3);
+      const span = document.createElement('div');
+      span.className = 'span'; span.style.left = `${x1}%`; span.style.width = `${x2 - x1}%`;
+      span.innerHTML = `<b>${Math.floor(mins / 60)} h ${mins % 60} min of warning</b>`;
+      box.appendChild(span);
+    }
   }
 
   // ---------- feed + evidence ----------
@@ -158,7 +166,7 @@
   }
 
   $('feed').addEventListener('click', (ev) => {
-    const li = ev.target.closest('li[data-i]');
+    const li = ev.target.closest('li[data-k="alert"]');
     if (!li) return;
     state.sel = Number(li.dataset.i);
     renderFeed(true);
@@ -175,8 +183,12 @@
     // events first, so state flags (frozen, revealed, jam) apply to this frame
     sc.events.forEach((e, i) => { if (P(e.t) <= t && !state.fired.has(i)) { state.fired.add(i); onEvent(e, i); } });
 
+    state.transient = state.transient.filter((x) => (t > x.until ? (x.layers.forEach((l) => overlay.removeLayer(l)), false) : true));
     const lvl = RC.levelAt(sc.events, t);
     $('status').dataset.l = lvl; $('lvl').textContent = RC.LEVELS[lvl];
+    $('fill').style.background = lvl ? C.l[lvl] : C.cab;
+    const e0 = RC.elapsedFor(sc, t), minPerS = (RC.simTimeAt(sc, e0 + 0.25) - RC.simTimeAt(sc, Math.max(0, e0 - 0.25))) / 60e3 / 0.5;
+    if (minPerS > 0) $('speed').textContent = `1 s = ${minPerS >= 90 ? `${(minPerS / 60).toFixed(1)} h` : `${Math.round(minPerS)} min`}`;
 
     if (ship) renderYiPeng(t, lvl);
     renderOthers(t);
@@ -263,16 +275,19 @@
         const cut = S.cuts[e.ref];
         L.polyline(cutSegment(S.cables[e.ref], [cut.lat, cut.lon], 10), { color: C.flag, weight: 8, interactive: false }).addTo(overlay);
         ring([cut.lat, cut.lon], C.flag, false, 54);
-        pin([cut.lat, cut.lon], label(`${e.ref === 'bcs' ? 'BCS' : 'C-Lion1'} cut`, `${e.t.slice(11, 16)} UTC · ${Number(e.t.slice(8, 10))} Nov`, 'red', e.ref === 'bcs' ? [-26, -18] : [170, 46]));
+        base.removeLayer(e.ref === 'bcs' ? bcsName : clionName); // the cut label names the cable now
+        pin([cut.lat, cut.lon], label(`${e.ref === 'bcs' ? 'BCS' : 'C-Lion1'} cut`, `${e.t.slice(11, 16)} UTC · ${Number(e.t.slice(8, 10))} Nov`, 'red', e.ref === 'bcs' ? [150, 46] : [170, 46]));
         break;
       }
       case 'ghost': {
         L.circleMarker(e.at, { radius: 22, color: C.flag, weight: 3, dashArray: '6 6', fill: false, interactive: false }).addTo(overlay);
         pin(e.at, label('Without Cable Watch:', 'C-Lion1 cut here', 'red', [-30, 40]));
+        $('ticks').classList.add('bought');
+        base.removeLayer(clionName);
         break;
       }
       case 'alert':
-        if (live && pusher && e.push) pusher.push(e, `${sc.key}:${state.run}:${i}`).then(chip);
+        if (live && pusher && e.push) { const run = state.run; pusher.push(e, `${sc.key}:${run}:${i}`).then((r) => { if (run === state.run) chip(r, e); }); }
         if (sc.key === 'j' && e.level === 3 && state.jammer) setShip(state.jammer, sc.jam.center, { name: 'Jammer located', sub: '±3 km', cls: 'dark lv3' });
         if (sc.key === 's' && e.level === 3) L.polyline([sc.spoofAis, sc.kintrust.center], { color: C.flag, weight: 3, dashArray: '2 8', interactive: false }).addTo(overlay);
         break;
@@ -280,9 +295,9 @@
         const c = clusterOf[e.ref];
         if (live) {
           const sat = $('sat'); sat.classList.remove('fly'); void sat.offsetWidth; sat.classList.add('fly');
-          const run = state.run, up = L.polyline([[c.lat, c.lon], [map.getBounds().getNorth(), c.lon]], { color: C.kin, weight: 3, dashArray: '2 8', interactive: false }).addTo(overlay);
+          const up = L.polyline([[c.lat, c.lon], [map.getBounds().getNorth(), c.lon]], { color: C.kin, weight: 3, dashArray: '2 8', interactive: false }).addTo(overlay);
           const tag = pin([c.lat, c.lon], label('Kinéis pass', `report from ${c.id}`, 'vio', [-16, 40]));
-          clearTimeout(satTimer); satTimer = setTimeout(() => { if (state.run === run) { overlay.removeLayer(up); overlay.removeLayer(tag); } }, 3000);
+          state.transient.push({ until: P(e.t) + 25 * 60e3, layers: [up, tag] }); // expires in scene time, so a pause keeps it on screen
         }
         break;
       }
@@ -295,18 +310,15 @@
         L.circle(sc.jam.center, { radius: sc.jam.radiusKm * 1000, color: C.flag, weight: 2, fillColor: C.flag, fillOpacity: 0.14, interactive: false }).addTo(overlay);
         S.buoys.forEach((b) => { if (km(sc.jam.center, [b.lat, b.lon]) < sc.jam.radiusKm) buoyMk[b.id].setStyle({ fillColor: C.grey }); });
         pin([sc.jam.center[0] + (sc.jam.radiusKm + 2) / 111.2, sc.jam.center[1]], label('Jamming · GNSS + 400 MHz', 'buoys inside: no heartbeat', 'red', [60, 10]));
-        state.jammer = L.marker(sc.jam.center, { icon: shipIcon('dark', 'Unknown vessel', 'AIS off'), interactive: false }).addTo(shipLayer);
+        state.jammer = L.marker(sc.jam.center, { icon: shipIcon('dark lbl-left', 'Unknown vessel', 'AIS off'), interactive: false }).addTo(shipLayer);
         break;
       }
       case 'relay': {
-        const inZone = S.buoys.filter((b) => km(sc.jam.center, [b.lat, b.lon]) < sc.jam.radiusKm);
         const outZone = S.buoys.filter((b) => km(sc.jam.center, [b.lat, b.lon]) >= sc.jam.radiusKm);
-        inZone.forEach((b) => {
-          const o = outZone.reduce((m, x) => (km([b.lat, b.lon], [x.lat, x.lon]) < km([b.lat, b.lon], [m.lat, m.lon]) ? x : m));
-          L.polyline([[b.lat, b.lon], [o.lat, o.lon]], { color: C.kin, weight: 3, dashArray: '6 6', interactive: false }).addTo(overlay);
-        });
         const o = outZone.reduce((m, x) => (km(sc.jam.center, [x.lat, x.lon]) < km(sc.jam.center, [m.lat, m.lon]) ? x : m));
-        pin([o.lat, o.lon], label('LoRa 868 MHz relay', 'out of the jammed band', 'vio', [-18, -30]));
+        L.polyline([sc.jam.center, [o.lat, o.lon]], { color: C.kin, weight: 4, dashArray: '8 7', interactive: false }).addTo(overlay);
+        L.circleMarker([o.lat, o.lon], { radius: 11, color: C.kin, weight: 3, fill: false, interactive: false }).addTo(overlay);
+        pin([o.lat, o.lon], label('LoRa 868 MHz relay', 'reaches a buoy outside the zone', 'vio', [-18, -24]));
         break;
       }
       case 'dark':
@@ -351,14 +363,14 @@
   const PAUSE = '<svg viewBox="0 0 24 24" fill="#e6edf7"><rect x="6" y="4.5" width="4" height="15" rx="1"/><rect x="14" y="4.5" width="4" height="15" rx="1"/></svg>';
   let last = null;
   function frame(now) {
+    requestAnimationFrame(frame); // scheduled first: one bad frame must not end the replay
     if (state.playing && state.sc) {
-      const dt = last == null ? 0 : (now - last) / 1000;
+      const dt = last == null ? 0 : Math.min(0.25, (now - last) / 1000); // a hidden tab must not jump to the end
       state.elapsed = Math.min(state.sc.durationS, state.elapsed + dt);
       onTick(RC.simTimeAt(state.sc, state.elapsed));
       if (state.elapsed >= state.sc.durationS) pause();
     }
     last = now;
-    requestAnimationFrame(frame);
   }
   function play() { if (!state.sc) return; if (state.elapsed >= state.sc.durationS) return loadScene(state.key); state.playing = true; $('play').innerHTML = PAUSE; }
   function pause() { state.playing = false; $('play').innerHTML = PLAY; }
@@ -369,7 +381,9 @@
     const target = Math.max(P(sc.start), Math.min(P(sc.end), tMs));
     if (target < state.t) {
       // rebuild overlays silently up to the target; pushes are deduped by run key anyway
-      clearOverlays(); buildSceneActors(sc); state.silent = true; onTick(target); state.silent = false;
+      clearOverlays(); buildSceneActors(sc); $('pushchip').className = '';
+      state.silent = true;
+      try { onTick(target); } finally { state.silent = false; }
     } else onTick(target);
     state.elapsed = RC.elapsedFor(sc, target);
     renderFeed(true);
@@ -385,7 +399,7 @@
   });
   const KEYS = { 1: 's1', 2: 's2', j: 'j', d: 'd', s: 's' };
   document.addEventListener('keydown', (ev) => {
-    if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    if (ev.ctrlKey || ev.metaKey || ev.altKey || ev.repeat) return;
     const k = ev.key.toLowerCase();
     if (KEYS[k]) { loadScene(KEYS[k]); return; }
     if (!state.sc) return;
@@ -405,7 +419,7 @@
   const h = new URLSearchParams(location.hash.slice(1));
   if (S.scenes[h.get('scene')]) {
     loadScene(h.get('scene'));
-    if (h.has('at')) { pause(); state.silent = true; seek(RC.simTimeAt(state.sc, Number(h.get('at')))); state.silent = false; }
+    if (h.has('at')) { pause(); state.silent = true; try { seek(RC.simTimeAt(state.sc, Number(h.get('at')) || 0)); } finally { state.silent = false; } }
   }
   window.REPLAY = { loadScene, play, pause, seek, state }; // console hook for rehearsal and captures
 })();

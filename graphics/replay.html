@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Cable Watch · Incident replay</title>
 <link rel="stylesheet" href="fonts.css">
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="vendor/leaflet.css">
 <style>
 :root{
   --bg:#0b1220;--panel:#111a2e;--panel-2:#0e1628;--line:#1e2a44;--line-2:#2a3a5c;
@@ -26,36 +26,37 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .stage{position:relative;grid-column:1;grid-row:1;min-width:0}
 #map{position:absolute;inset:0;background:var(--bg)}
 .leaflet-container{background:var(--bg);font:inherit}
+.leaflet-tile-pane{opacity:.6} /* pull the charcoal basemap into the navy ground */
 .leaflet-control-attribution{font-size:11px!important;background:rgba(11,18,32,.75)!important;color:var(--faint)!important}
 .leaflet-control-attribution a{color:var(--muted)!important}
 
 /* scene switcher: the presenter's primary action */
 #scenes{position:absolute;z-index:500;top:20px;left:20px;display:flex;gap:10px;align-items:stretch;flex-wrap:wrap;max-width:calc(100% - 40px)}
-.seg{display:flex;background:rgba(14,22,40,.94);border:1px solid var(--line-2);border-radius:10px;padding:4px;gap:4px}
-.seg button{display:flex;align-items:center;gap:10px;padding:10px 16px 10px 10px;border-radius:7px;font-weight:600;font-size:21px;color:var(--muted);
+.seg{display:flex;background:rgba(14,22,40,.94);border:1px solid var(--line-2);padding:4px;gap:4px}
+.seg button{display:flex;align-items:center;gap:10px;padding:10px 16px 10px 10px;font-weight:600;font-size:21px;color:var(--muted);
   transition:background .25s var(--ease),color .25s var(--ease)}
 .seg button:hover{background:#18233d;color:var(--text)}
 .seg button[aria-pressed="true"]{background:var(--text);color:var(--bg)}
 .seg button[aria-pressed="true"] kbd{background:var(--bg);color:var(--text);border-color:var(--bg)}
-.seg.qa button{font-size:18px;padding:8px 12px 8px 8px}
+.seg.qa button{font-size:20px;padding:8px 12px 8px 8px}
 .seg .qa-h{align-self:center;padding:0 6px 0 10px;font-size:16px;font-weight:600;color:var(--faint)}
-kbd{display:inline-grid;place-items:center;min-width:30px;height:30px;padding:0 6px;border-radius:6px;border:1px solid var(--line-2);
+kbd{display:inline-grid;place-items:center;min-width:30px;height:30px;padding:0 6px;border:1px solid var(--line-2);
   font:700 17px/1 "Barlow",sans-serif;color:var(--text);background:#18233d}
 .seg.qa kbd{min-width:26px;height:26px;font-size:15px}
 
 /* bottom-left: honesty label + legend */
 .mapkey{position:absolute;z-index:500;left:20px;bottom:20px;display:flex;flex-direction:column;gap:10px;align-items:flex-start}
-#label{font-weight:700;font-size:17px;letter-spacing:.06em;padding:8px 12px;border-radius:6px;background:rgba(14,22,40,.94);border:1px solid var(--line-2);color:var(--inc)}
+#label{font-weight:700;font-size:20px;letter-spacing:.05em;padding:8px 12px;background:rgba(14,22,40,.94);border:1px solid var(--line-2);color:var(--inc)}
 #label.sim{color:var(--kin)}
-#legend{display:flex;gap:18px;flex-wrap:wrap;font-size:17px;color:var(--muted);padding:8px 12px;border-radius:6px;background:rgba(14,22,40,.88);border:1px solid var(--line)}
+#legend{display:flex;gap:18px;flex-wrap:wrap;font-size:19px;color:var(--muted);padding:8px 12px;background:rgba(14,22,40,.88);border:1px solid var(--line)}
 #legend span{display:flex;align-items:center;gap:8px}
 .sw{width:22px;height:4px;border-radius:2px}
 .dot{width:12px;height:12px;border-radius:50%}
 
 /* outcome card */
 #outcome{position:absolute;z-index:600;right:20px;bottom:40px;transform:translateY(8px);opacity:0;pointer-events:none;
-  background:rgba(14,22,40,.97);border:1px solid var(--line-2);border-radius:12px;padding:26px 34px;width:min(560px,calc(100% - 40px));
-  transition:opacity .5s var(--ease),transform .5s var(--ease);box-shadow:0 18px 50px rgba(0,0,0,.45)}
+  background:rgba(14,22,40,.97);border:1px solid var(--line-2);padding:26px 34px;width:min(560px,calc(100% - 40px));
+  transition:opacity .5s var(--ease),transform .5s var(--ease)}
 #outcome.on{opacity:1;transform:none}
 #outcome h2{font-size:40px;font-weight:700;line-height:1.1}
 #outcome p{margin-top:10px;font-size:22px;color:var(--muted)}
@@ -64,8 +65,7 @@ kbd{display:inline-grid;place-items:center;min-width:30px;height:30px;padding:0 
 /* right rail */
 #rail{grid-column:2;grid-row:1 / span 2;background:var(--panel);border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
 #status{padding:20px 22px 18px;border-bottom:1px solid var(--line);transition:background .4s var(--ease)}
-#status .scn{font-size:18px;font-weight:600;color:var(--faint)}
-#status .lvl{display:flex;align-items:center;gap:14px;margin-top:6px}
+#status .lvl{display:flex;align-items:center;gap:14px}
 #status .lvl b{font-size:44px;font-weight:700;line-height:1;letter-spacing:.01em}
 #status .bars{display:flex;gap:5px;margin-left:auto}
 #status .bars i{width:16px;height:28px;border-radius:3px;background:var(--line-2);transition:background .35s var(--ease)}
@@ -76,37 +76,37 @@ kbd{display:inline-grid;place-items:center;min-width:30px;height:30px;padding:0 
 #status[data-l="3"]{background:#2a1218}
 
 .rh{font-size:21px;font-weight:700;color:var(--text);padding:16px 22px 8px;display:flex;justify-content:space-between;align-items:baseline}
-.rh small{font-size:16px;font-weight:500;color:var(--faint)}
+.rh small{font-size:18px;font-weight:500;color:var(--faint)}
 #feed{list-style:none;flex:1 1 auto;min-height:0;overflow:hidden;padding:0 12px;-webkit-mask-image:linear-gradient(#000 calc(100% - 56px),transparent);mask-image:linear-gradient(#000 calc(100% - 56px),transparent)}
-#feed li{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;padding:10px;border-radius:8px;border:1px solid transparent;cursor:pointer;
+#feed li{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;padding:10px;border:1px solid transparent;cursor:pointer;
   animation:in .45s var(--ease)}
 #feed li:hover{background:#16213a}
 #feed li.sel{border-color:var(--line-2);background:#16213a}
 #feed time{font-size:18px;color:var(--faint);padding-top:2px}
 #feed .t{font-weight:600;font-size:20px;line-height:1.2}
-#feed .d{grid-column:2;font-size:17px;color:var(--muted);line-height:1.3}
+#feed .d{grid-column:2;font-size:19px;color:var(--muted);line-height:1.3}
 #feed li[data-k="cut"] .t,#feed li[data-k="ghost"] .t{color:var(--flag)}
 #feed li[data-k="pass"] .t,#feed li[data-k="relay"] .t{color:var(--kin)}
 #feed li[data-k="intercept"] .t{color:var(--l0)}
-#feed .lv{display:inline-block;font-size:15px;font-weight:700;letter-spacing:.04em;padding:1px 7px;border-radius:4px;margin-right:8px;color:var(--bg);vertical-align:2px}
+#feed .lv{display:inline-block;font-size:17px;font-weight:700;letter-spacing:.04em;padding:1px 7px;margin-right:8px;color:var(--bg);vertical-align:2px}
 #feed .lv1{background:var(--l1)} #feed .lv2{background:var(--l2)} #feed .lv3{background:var(--l3);color:#fff}
 #feed .empty{color:var(--faint);font-size:18px;padding:10px;cursor:default;animation:none}
 @keyframes in{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
 
 #evidence{border-top:1px solid var(--line);padding-bottom:6px}
-#evidence dl{display:grid;grid-template-columns:auto 1fr auto;gap:8px 12px;padding:0 22px 12px;font-size:18px;align-items:center}
+#evidence dl{display:grid;grid-template-columns:auto 1fr auto;gap:8px 12px;padding:0 22px 12px;font-size:20px;align-items:center}
 #evidence dt{color:var(--faint);font-weight:600}
 #evidence dd{color:var(--text)}
 #evidence .ck{width:22px;height:22px}
 #evidence .ck.no{opacity:.25}
-#pushchip{margin:0 22px 18px;display:none;align-items:center;gap:10px;padding:10px 14px;border-radius:8px;font-weight:600;font-size:18px}
+#pushchip{margin:0 22px 18px;display:none;align-items:center;gap:10px;padding:10px 14px;font-weight:600;font-size:20px}
 #pushchip.sent{display:flex;background:#0f2f25;color:var(--l0);border:1px solid #1d5a45}
 #pushchip.offline{display:flex;background:#2a1a10;color:var(--l2);border:1px solid #5a3a1d}
 #pushchip svg{width:22px;height:22px;flex:none}
 
 /* timeline */
 #timeline{grid-column:1;grid-row:2;background:var(--panel-2);border-top:1px solid var(--line);display:grid;grid-template-columns:auto auto 1fr auto;align-items:center;gap:22px;padding:0 26px}
-#play{width:52px;height:52px;border-radius:50%;border:1px solid var(--line-2);display:grid;place-items:center;background:#16213a}
+#play{width:52px;height:52px;border:1px solid var(--line-2);display:grid;place-items:center;background:#16213a}
 #play:hover{background:#1d2a48}
 #play svg{width:22px;height:22px}
 #clock{font-size:34px;font-weight:700;letter-spacing:.01em;white-space:nowrap}
@@ -119,13 +119,17 @@ kbd{display:inline-grid;place-items:center;min-width:30px;height:30px;padding:0 
 #ticks .tk.cut,#ticks .tk.ghost{background:var(--flag);height:22px;top:25px;width:4px}
 #ticks .tk.ghost{background:transparent;border:2px dashed var(--flag)}
 #ticks .tk.alert{background:var(--l2)} #ticks .tk.pass{background:var(--kin)}
-#ticks .tl{position:absolute;top:50px;transform:translateX(-50%);font-size:16px;font-weight:600;color:var(--muted);white-space:nowrap}
-#ticks .tl.cut{color:#ff6b6b} #ticks .tl.above{top:0} #ticks .tl.l1{color:var(--l1)} #ticks .tl.l2{color:var(--l2)} #ticks .tl.l3{color:#ff6b6b}
-#speed{font-size:18px;font-weight:600;color:var(--faint);white-space:nowrap}
+#ticks .tl{position:absolute;top:50px;transform:translateX(-50%);font-size:19px;font-weight:600;color:var(--muted);white-space:nowrap}
+#ticks .tl.cut{color:#ff6b6b}
+#ticks .span{position:absolute;top:0;height:24px;border:3px solid var(--l0);border-bottom:0;display:none;text-align:center;font-size:19px;font-weight:700;color:var(--l0);line-height:1;padding-top:0;transform:translateY(-6px)}
+#ticks .span b{position:relative;top:-14px;background:var(--panel-2);padding:0 8px}
+#ticks.bought .span{display:block} #ticks.bought .tl.above{display:none}
+.shipicon.lbl-left .shipl{left:auto;right:34px;text-align:right} #ticks .tl.above{top:0} #ticks .tl.l1{color:var(--l1)} #ticks .tl.l2{color:var(--l2)} #ticks .tl.l3{color:#ff6b6b}
+#speed{font-size:20px;font-weight:600;color:var(--faint);white-space:nowrap}
 
 /* map overlays */
-.mlbl{color:var(--text);font:600 17px/1.15 "Barlow",sans-serif;white-space:nowrap;text-shadow:0 0 4px #000,0 0 10px #000,0 0 2px #000}
-.mlbl small{display:block;font-weight:500;font-size:15px;color:var(--muted)}
+.mlbl{color:var(--text);font:600 20px/1.15 "Barlow",sans-serif;white-space:nowrap;text-shadow:0 0 4px #000,0 0 10px #000,0 0 2px #000}
+.mlbl small{display:block;font-weight:500;font-size:18px;color:var(--muted)}
 .mlbl.red{color:#ff6b6b} .mlbl.vio{color:#c4b5fd} .mlbl.grn{color:var(--l0)} .mlbl.yel{color:var(--inc)}
 .ship-ic{transition:transform .2s linear}
 .pulse{animation:pulse 1.6s var(--ease) infinite}
@@ -153,7 +157,7 @@ kbd{display:inline-grid;place-items:center;min-width:30px;height:30px;padding:0 
 #evidence dd.none{grid-column:1 / -1;color:var(--faint)}
 #feed sup{font-size:12px;margin-left:2px;color:var(--faint)}
 
-@media (max-width:1500px){#outcome{bottom:112px;width:min(460px,calc(100% - 40px))}#outcome h2{font-size:32px}}
+@media (max-width:1500px){#outcome{bottom:112px;width:min(360px,calc(100% - 40px));padding:16px 22px}#outcome h2{font-size:26px}#outcome p{font-size:20px;margin-top:6px}}
 @media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
 @media (max-height:780px){:root{--tl:104px}#clock{font-size:30px}#status .lvl b{font-size:38px}.seg button{font-size:19px;padding:8px 12px 8px 8px}}
 </style>
@@ -189,7 +193,6 @@ kbd{display:inline-grid;place-items:center;min-width:30px;height:30px;padding:0 
 
   <aside id="rail" aria-label="Operator console">
     <section id="status" data-l="0">
-      <div class="scn" id="scnTitle">Select a scene</div>
       <div class="lvl"><b id="lvl">CLEAR</b><span class="bars" aria-hidden="true"><i></i><i></i><i></i></span></div>
     </section>
     <h2 class="rh">Alerts <small id="feedCount"></small></h2>
@@ -209,7 +212,7 @@ kbd{display:inline-grid;place-items:center;min-width:30px;height:30px;padding:0 
   </footer>
 </div>
 
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="vendor/leaflet.js"></script>
 <script src="map_data.js"></script>
 <script src="scenario.js"></script>
 <script src="replay-core.js"></script>

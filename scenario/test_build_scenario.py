@@ -82,8 +82,8 @@ class BuildScenarioTest(unittest.TestCase):
 
     def test_labels(self):
         sc = self.scn["scenes"]
-        for k in ("s1", "s2"):
-            self.assertEqual(sc[k]["label"], "RECONSTRUCTED FROM PUBLIC REPORTS")
+        self.assertEqual(sc["s1"]["label"], "RECONSTRUCTED FROM PUBLIC REPORTS")
+        self.assertEqual(sc["s2"]["label"], "TRACK RECONSTRUCTED · RESPONSE SIMULATED")
         for k in ("j", "d", "s"):
             self.assertEqual(sc[k]["label"], "SIMULATED SCENARIO")
 
@@ -97,6 +97,36 @@ class BuildScenarioTest(unittest.TestCase):
             inside += hav(c, (p["lat"], p["lon"])) < r
         self.assertEqual(len(j["ships"]), 6)
         self.assertGreaterEqual(inside, 5)
+
+    def test_no_kintrust_fix_while_ais_is_silent(self):
+        # Kin'Trust63 geolocates AIS transmissions; a silent transponder gives it nothing
+        for e in self.scn["scenes"]["s2"]["events"]:
+            if e.get("evidence"):
+                self.assertNotIn("Kin'Trust", e["evidence"]["position"], e["title"])
+
+    def test_osnma_never_claims_to_reject_gps(self):
+        for sc in self.scn["scenes"].values():
+            for e in sc["events"]:
+                text = json.dumps(e)
+                self.assertNotIn("reject", text.lower(), e["title"])
+
+    def test_s2_pace_gives_the_alert_cluster_time(self):
+        sc = self.scn["scenes"]["s2"]
+        pace = sc["pace"]
+        es = [p[0] for p in pace]
+        ts = [bs.parse(p[1]) for p in pace]
+        self.assertEqual(es, sorted(es))
+        self.assertEqual(ts, sorted(ts))
+        self.assertEqual((es[0], pace[0][1], es[-1], pace[-1][1]), (0, sc["start"], sc["durationS"], sc["end"]))
+
+        def elapsed(t):
+            t = bs.parse(t)
+            for (e0, t0), (e1, t1) in zip(pace, pace[1:]):
+                a, b = bs.parse(t0), bs.parse(t1)
+                if a <= t <= b:
+                    return e0 + (e1 - e0) * (t - a) / (b - a)
+        self.assertGreaterEqual(elapsed("2024-11-17T08:05:00Z") - elapsed("2024-11-17T06:40:00Z"), 8)
+        self.assertEqual(self.scn["scenes"]["s1"]["pace"], pace)
 
     def test_deterministic(self):
         self.assertEqual(json.dumps(bs.build(self.geo), sort_keys=True), json.dumps(self.scn, sort_keys=True))

@@ -57,3 +57,25 @@ test('push targets the Verhaert device state endpoint with the bearer token', as
   assert.strictEqual(init.headers.Authorization, 'Bearer T1');
   assert.strictEqual(JSON.parse(init.body).alert_level.value, 3);
 });
+
+test('a hanging request reports offline after the timeout', { timeout: 2000 }, async () => {
+  const f = (url, init) => new Promise((_, reject) => { if (init.signal) init.signal.addEventListener('abort', () => reject(new Error('aborted'))); });
+  const t0 = Date.now();
+  assert.strictEqual(await createPusher({ fetchImpl: f, cfg, timeoutMs: 50 }).push(alert, 'k'), 'offline');
+  assert.ok(Date.now() - t0 < 1000);
+});
+
+test('requests go out one at a time, in call order', async () => {
+  const order = [];
+  let inFlight = 0, maxInFlight = 0;
+  const f = async (url, init) => {
+    inFlight++; maxInFlight = Math.max(maxInFlight, inFlight);
+    await new Promise((r) => setTimeout(r, 20));
+    order.push(JSON.parse(init.body).alert_level.value); inFlight--;
+    return { ok: true };
+  };
+  const p = createPusher({ fetchImpl: f, cfg });
+  await Promise.all([p.clear(), p.push({ ...alert, level: 2 }, 'a'), p.push(alert, 'b')]);
+  assert.deepStrictEqual(order, [0, 2, 3]);
+  assert.strictEqual(maxInFlight, 1);
+});
