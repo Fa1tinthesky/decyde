@@ -183,6 +183,25 @@ def build_bg(route, rng, windows):
     return ships
 
 
+def build_jam_ships(center, radius_km, rng, start, end):
+    """6 ships crossing the jam zone during scene J: straight legs through random chords."""
+    ships = []
+    for n in range(6):
+        ang = rng.uniform(0, math.pi)
+        off = rng.uniform(-0.6, 0.6) * radius_km
+        mid = offset(center, off * -math.sin(ang), off * math.cos(ang))
+        v = rng.uniform(9, 12) * KN * (1 if rng.random() < 0.5 else -1)  # km/h, signed
+        t_mid = parse(start) + 30 * 60  # every ship crosses its chord midpoint 30 min in, while the jamming peaks
+        pts, t = [], parse(start)
+        while t <= parse(end):
+            d = v * (t - t_mid) / 3600
+            p = offset(mid, d * math.cos(ang), d * math.sin(ang))
+            pts.append({"t": iso(t), "lat": round(p[0], 5), "lon": round(p[1], 5)})
+            t += 600
+        ships.append({"id": f"j{n + 1}", "pts": pts})
+    return ships
+
+
 def ev(t, kind, title, detail, **kw):
     e = {"t": t, "kind": kind, "title": title, "detail": detail}
     e.update({k: v for k, v in kw.items() if v is not None})
@@ -327,8 +346,9 @@ def build(geo):
         "s2": {"key": "s2", "title": "With Cable Watch", "label": RECON, "start": win[0], "end": win[1],
                "durationS": 36, "camera": cam, "events": s2},
         "j": {"key": "j", "title": "Jamming attack", "label": SIM, "start": "2026-11-30T03:00:00Z",
-              "end": "2026-11-30T04:30:00Z", "durationS": 30, "camera": {"center": jam["center"], "zoom": 8.5},
-              "events": j, "jam": jam},
+              "end": "2026-11-30T04:30:00Z", "durationS": 30, "camera": {"center": jam["center"], "zoom": 9},
+              "events": j, "jam": jam,
+              "ships": build_jam_ships(jam["center"], jam["radiusKm"], rng, "2026-11-30T03:00:00Z", "2026-11-30T04:30:00Z")},
         "d": {"key": "d", "title": "Dark ship", "label": SIM, "start": d_start, "end": d_end, "durationS": 25,
               "camera": {"center": r5(((c_prev["lat"] + c_bcs["lat"]) / 2, (c_prev["lon"] + c_bcs["lon"]) / 2)),
                          "zoom": 8}, "events": d, "darkTrack": dark_track},
