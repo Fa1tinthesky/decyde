@@ -1,0 +1,69 @@
+# Cable Watch — CASSINI Hackathon 2026
+
+Detecting ships that threaten Baltic seabed cables. This repo holds the pitch demo (an incident replay), research notes and the Verhaert Connect bridge.
+
+## Run the incident replay
+
+Needs only Python 3 and Chrome. There is nothing to install.
+
+```bash
+cd graphics
+python3 -m http.server 8000 --bind 127.0.0.1
+```
+
+Then open **http://localhost:8000/replay.html**.
+
+- Always use `localhost`, not `127.0.0.1` or a file path. Verhaert Connect only accepts browser requests from `http://localhost:8000`, so any other address shows "Push offline".
+- Keep `--bind 127.0.0.1`. Without it, anyone on the same Wi-Fi can download the device token (see below).
+- Stop the server with `Ctrl+C`.
+
+### Keys
+
+| Key | Action |
+|---|---|
+| `1` | As it happened: the real Yi Peng 3 night, two cables cut, no alert |
+| `2` | With Cable Watch: the same night, second cut prevented |
+| `J` | Jamming attack (simulated) |
+| `D` / `S` | Dark ship / spoofed position (simulated, for Q&A) |
+| `Space` | Pause / play |
+| `←` `→` | Previous / next event |
+| `R` | Restart the current scene |
+
+To open a scene paused at a given moment (useful for rehearsal), add `#scene=s2&at=20` to the address, where `at` is the number of seconds into the scene.
+
+### Live phone alerts (optional)
+
+Scenes 2, J, D and S send their alerts to the Verhaert Connect device, which pushes them to phones running the Glance app. Without this setup the replay still runs and shows "Push offline".
+
+1. Create `att/.env` (it is gitignored, so never commit it):
+   ```
+   ATT_DEVICE_ID=<device id from Verhaert Connect>
+   ATT_TOKEN=<device token>
+   ```
+2. Generate the browser config: `python3 att/make_browser_config.py`. This writes `graphics/att-config.js`, which is also gitignored because it contains the token.
+3. Reload the page. The level card shows "Phones notified" when an alert goes out.
+
+### Before the pitch
+
+- Open the page once on the venue Wi-Fi so the map tiles get cached. Without tiles, the map is plain navy but still readable.
+- Run `make_browser_config.py`, and log the phones into Glance.
+- Rehearse pausing with `Space` right after WARNING in scene 2, while the phones buzz.
+
+## Development
+
+```bash
+python3 -m unittest scenario.test_build_scenario   # scenario data
+node --test graphics/tests/*.test.js               # playback core + push
+python3 scenario/build_scenario.py                 # regenerate graphics/scenario.js
+```
+
+| Path | What it is |
+|---|---|
+| `graphics/replay.html`, `replay.js` | The replay page |
+| `graphics/replay-core.js`, `push.js` | Pure playback logic and phone push (tested) |
+| `scenario/build_scenario.py` | Builds the Yi Peng 3 track, buoys and scenes from the cable GeoJSON |
+| `att/` | Verhaert Connect bridge (`cablewatch_att.py setup / demo / clear`) |
+| `docs/` | Replay design and implementation plan |
+| `PRODUCT.md` | Product context |
+
+Scenes 1 and 2 are reconstructed from public reports, with cut times from RIPE NCC and Cinia. The Cable Watch response in scene 2 and all of scenes J, D and S are simulated, and the page labels them that way.
