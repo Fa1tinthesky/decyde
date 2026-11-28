@@ -71,7 +71,7 @@
     resetBuoys();
     [bcsName, clionName].forEach((l) => { if (!base.hasLayer(l)) base.addLayer(l); });
     ship = cg = null; trackLines = []; bgMk = [];
-    state.fired = new Set(); state.transient = []; state.jam = false; state.revealed = false; state.frozenAt = null;
+    state.fired = new Set(); state.sats = []; state.jam = false; state.revealed = false; state.frozenAt = null;
     $('outcome').className = ''; state.outcome = false;
   }
 
@@ -95,6 +95,7 @@
 
   function buildSceneActors(sc) {
     const k = sc.key;
+    buildSats(sc);
     if (k === 's1' || k === 's2') {
       ship = L.marker([S.track[0].lat, S.track[0].lon], { icon: shipIcon('', 'Yi Peng 3', 'AIS on'), interactive: false, keyboard: false }).addTo(shipLayer);
     }
@@ -184,7 +185,6 @@
     // events first, so state flags (frozen, revealed, jam) apply to this frame
     sc.events.forEach((e, i) => { if (P(e.t) <= t && !state.fired.has(i)) { state.fired.add(i); onEvent(e, i); } });
 
-    state.transient = state.transient.filter((x) => (t > x.until ? (x.layers.forEach((l) => overlay.removeLayer(l)), false) : true));
     const lvl = RC.levelAt(sc.events, t);
     $('status').dataset.l = lvl; $('lvl').textContent = RC.LEVELS[lvl];
     $('fill').style.background = lvl ? C.l[lvl] : C.cab;
@@ -195,6 +195,7 @@
     renderOthers(t);
     if (sc.key === 'd') renderDark(t, lvl);
     if (cg) renderCoastGuard(t);
+    renderSats(t);
     renderFeed(false);
     if (t >= P(sc.end) && !state.outcome) showOutcome();
   }
@@ -243,11 +244,52 @@
     setShip(state.darkShip, [p.lat, p.lon], { heading: heading(p, q), cls: `dark lv${lvl}` });
   }
 
-  const VISBY = [57.64, 18.29];
+  // Visby harbour, down Gotland's west coast, round Hoburgen, then open sea to the ship
+  const CG_ROUTE = [[57.64, 18.27], [57.58, 18.06], [57.2, 17.93], [56.86, 18.03], [56.72, 18.5]];
   function renderCoastGuard(t) {
     const a = P(cg.from), b = P(cg.to), f = Math.max(0, Math.min(1, (t - a) / (b - a)));
     const dest = RC.positionAt(S.track, b);
-    cg.m.setLatLng([VISBY[0] + (dest.lat - VISBY[0]) * f - 0.04 * f, VISBY[1] + (dest.lon - VISBY[1]) * f + 0.07 * f]);
+    const route = CG_ROUTE.concat([[dest.lat - 0.03, dest.lon + 0.06]]); // ends alongside, not on top
+    const p = RC.alongPath(route, f), q = RC.alongPath(route, Math.min(1, f + 0.02));
+    cg.m.setLatLng(p);
+    const svg = cg.m.getElement() && cg.m.getElement().querySelector('svg');
+    if (svg && f < 1) svg.style.transform = `rotate(${heading({ lat: p[0], lon: p[1] }, { lat: q[0], lon: q[1] })}deg)`;
+  }
+
+  // Kinéis pass: the satellite crosses the reporting cluster on a near-polar ground track.
+  // Shown 3 replay-seconds either side of the pass, so a pause freezes it mid-report.
+  const SAT_HALF_S = 3;
+  const SAT_SVG = '<svg viewBox="0 0 44 44"><g fill="#16161a" stroke="#c4b5fd" stroke-width="2.6" stroke-linejoin="round"><rect x="17" y="17" width="10" height="10" rx="1.5" transform="rotate(45 22 22)"/><path d="M14 14 6 6m0 0-4 4 8 8 4-4M30 30l8 8m0 0 4-4-8-8-4 4" fill="none"/></g></svg>';
+  function buildSats(sc) {
+    state.sats = sc.events.filter((e) => e.kind === 'pass' && clusterOf[e.ref]).map((e) => {
+      const c = clusterOf[e.ref], mid = [c.lat, c.lon];
+      // ground track in screen space (needs the scene camera set): passes ~230 px east of the buoys, entering top, leaving bottom,
+      // so the uplink reads as a clear slant at any zoom or screen size
+      const cp = map.latLngToContainerPoint(mid), h = map.getSize().y, m = cp.add([Math.min(230, map.getSize().x * 0.15), 0]); // keeps the label on-map on small projectors
+      const track = [L.point(m.x + 0.3 * (m.y + 60), -60), m, L.point(m.x - 0.3 * (h + 60 - m.y), h + 60)].map((q) => {
+        const ll = map.containerPointToLatLng(q);
+        return [ll.lat, ll.lng];
+      });
+      return {
+        c, at: RC.elapsedFor(sc, P(e.t)), track,
+        line: L.polyline([track[0], track[2]], { color: C.kin, weight: 2, opacity: 0.55, dashArray: '2 10', interactive: false }),
+        up: L.polyline([mid, mid], { color: C.kin, weight: 3, dashArray: '7 6', interactive: false }),
+        m: L.marker(mid, { interactive: false, keyboard: false, icon: L.divIcon({ className: 'saticon', iconSize: [40, 40], iconAnchor: [20, 20], html: `${SAT_SVG}<div class="mlbl vio shipl">Kinéis satellite<small></small></div>` }) }),
+      };
+    });
+  }
+  function renderSats(t) {
+    const el = RC.elapsedFor(state.sc, t);
+    state.sats.forEach((s) => {
+      const f = (el - s.at) / SAT_HALF_S, on = Math.abs(f) <= 1;
+      [s.line, s.up, s.m].forEach((l) => { if (on !== overlay.hasLayer(l)) on ? overlay.addLayer(l) : overlay.removeLayer(l); });
+      if (!on) return;
+      const p = RC.alongPath(s.track, (f + 1) / 2), linked = Math.abs(f) < 0.5;
+      s.m.setLatLng(p);
+      s.up.setLatLngs(linked ? [[s.c.lat, s.c.lon], p] : []);
+      const sub = s.m.getElement() && s.m.getElement().querySelector('small');
+      if (sub) sub.textContent = linked ? `report from buoys ${s.c.id}` : f < 0 ? 'pass incoming' : 'report relayed';
+    });
   }
 
   // ---------- event visuals ----------
@@ -292,16 +334,8 @@
         if (sc.key === 'j' && e.level === 3 && state.jammer) setShip(state.jammer, sc.jam.center, { name: 'Jammer located', sub: '±3 km', cls: 'dark lv3' });
         if (sc.key === 's' && e.level === 3) L.polyline([sc.spoofAis, sc.kintrust.center], { color: C.flag, weight: 3, dashArray: '2 8', interactive: false }).addTo(overlay);
         break;
-      case 'pass': {
-        const c = clusterOf[e.ref];
-        if (live) {
-          const sat = $('sat'); sat.classList.remove('fly'); void sat.offsetWidth; sat.classList.add('fly');
-          const up = L.polyline([[c.lat, c.lon], [map.getBounds().getNorth(), c.lon]], { color: C.kin, weight: 3, dashArray: '2 8', interactive: false }).addTo(overlay);
-          const tag = pin([c.lat, c.lon], label('Kinéis pass', `report from ${c.id}`, 'vio', [-16, 40]));
-          state.transient.push({ until: P(e.t) + 25 * 60e3, layers: [up, tag] }); // expires in scene time, so a pause keeps it on screen
-        }
-        break;
-      }
+      case 'pass':
+        break; // the satellite is drawn by renderSats from scene time
       case 'intercept':
         state.frozenAt = P(e.t);
         if (cg) cg.m.getElement()?.querySelector('.shipl')?.remove();
@@ -344,7 +378,7 @@
     }
     if (sc.key === 's2' && e.kind === 'alert' && e.level === 3 && !cg) {
       const icon = L.divIcon({ className: 'cgicon', iconSize: [26, 26], iconAnchor: [13, 13], html: '<svg viewBox="-13 -13 26 26"><path d="M0-11 7 9 0 4-7 9Z"/></svg><div class="mlbl grn shipl">Coast guard</div>' });
-      cg = { from: e.t, to: sc.events.find((x) => x.kind === 'intercept').t, m: L.marker(VISBY, { icon, interactive: false }).addTo(shipLayer) };
+      cg = { from: e.t, to: sc.events.find((x) => x.kind === 'intercept').t, m: L.marker(CG_ROUTE[0], { icon, interactive: false }).addTo(shipLayer) };
     }
   }
 

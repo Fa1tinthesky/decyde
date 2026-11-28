@@ -92,7 +92,22 @@
 
   const clearState = () => ({ alert_level: { value: 0 }, alert_message: { value: 'CLEAR' }, ships_over_cable: { value: 0 } });
 
-  const RC = { LEVELS, simTimeAt, elapsedFor, positionAt, eventsUntil, levelAt, formatClock, nextEventT, prevEventT, jitter, alertState, clearState };
+  // point at fraction f (0..1) of a [lat, lon] polyline's length (equirectangular, fine at map scale)
+  function alongPath(pts, f) {
+    const d = (a, b) => Math.hypot(b[0] - a[0], (b[1] - a[1]) * Math.cos((((a[0] + b[0]) / 2) * Math.PI) / 180));
+    const legs = pts.slice(1).map((p, i) => d(pts[i], p)), total = legs.reduce((x, y) => x + y, 0);
+    let s = clamp(f, 0, 1) * total;
+    for (let i = 0; i < legs.length; i++) {
+      if (s <= legs[i] || i === legs.length - 1) {
+        const k = legs[i] ? Math.min(1, s / legs[i]) : 1, a = pts[i], b = pts[i + 1];
+        return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k];
+      }
+      s -= legs[i];
+    }
+    return pts[pts.length - 1].slice();
+  }
+
+  const RC = { alongPath, LEVELS, simTimeAt, elapsedFor, positionAt, eventsUntil, levelAt, formatClock, nextEventT, prevEventT, jitter, alertState, clearState };
   root.RC = RC;
   if (typeof module !== 'undefined' && module.exports) module.exports = RC;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
