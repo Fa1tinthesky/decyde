@@ -135,12 +135,15 @@ kbd{display:inline-grid;place-items:center;min-width:28px;height:28px;padding:0 
 .mlbl{color:var(--text);font:500 19px/1.15 "Barlow",sans-serif;white-space:nowrap;text-shadow:0 0 4px #000,0 0 12px #000,0 0 2px #000}
 .mlbl small{display:block;font-weight:400;font-size:16px;color:var(--muted)}
 .mlbl.red{color:#ff7b7b} .mlbl.vio{color:#c4b5fd} .mlbl.grn{color:var(--l0)} .mlbl.yel{color:var(--inc)}
-.shipicon,.cgicon,.ringicon{background:none;border:0}
+.shipicon,.cgicon,.ringicon,.saticon{background:none;border:0}
+.saticon svg{position:absolute;inset:0;width:40px;height:40px}
+.saticon .shipl{left:46px;top:2px}
 .shipicon .hull,.cgicon svg{position:absolute;inset:0;width:26px;height:26px;fill:var(--inc);stroke:#0e0e10;stroke-width:1.6;transition:transform .2s linear;overflow:visible}
 .shipicon.dark .hull{fill:#0e0e10;stroke:var(--inc);stroke-width:2.6}
 .shipicon.ghost .hull{fill:none;stroke:#cbd5e1;stroke-width:2.2;stroke-dasharray:3 3}
 .shipicon.ghost .shipl{color:#cbd5e1}
 .cgicon svg{fill:var(--l0)}
+.cgicon .shipl{left:auto;right:24px;top:-2px;text-align:right}
 .shipl{position:absolute;left:32px;top:-6px}
 .shipicon.lbl-left .shipl{left:auto;right:34px;text-align:right}
 .shipicon .ring{position:absolute;inset:-12px;border-radius:50%;border:3px solid currentColor;opacity:0}
@@ -151,9 +154,6 @@ kbd{display:inline-grid;place-items:center;min-width:28px;height:28px;padding:0 
 .ringicon .pulse{animation:pulse 1.8s var(--ease) infinite}
 .ringicon .dashed{border-style:dashed}
 @keyframes pulse{0%{transform:scale(.6);opacity:.9}100%{transform:scale(2.2);opacity:0}}
-.sat{position:absolute;z-index:550;top:24px;left:-60px;width:44px;height:44px;opacity:0;pointer-events:none}
-.sat.fly{animation:fly 2.2s var(--ease) forwards}
-@keyframes fly{0%{left:-60px;opacity:0}15%{opacity:1}85%{opacity:1}100%{left:calc(100% + 20px);opacity:0}}
 
 @media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
 @media (max-width:1500px){
@@ -200,7 +200,6 @@ kbd{display:inline-grid;place-items:center;min-width:28px;height:28px;padding:0 
       <span><i class="dot" style="background:var(--grey)"></i>Other ships (synthetic)</span>
       <span id="label" class="pill">RECONSTRUCTED FROM PUBLIC REPORTS</span>
     </div>
-    <svg class="sat" id="sat" viewBox="0 0 44 44" aria-hidden="true"><g fill="none" stroke="#c4b5fd" stroke-width="2.2" stroke-linejoin="round"><rect x="17" y="17" width="10" height="10" rx="1.5" transform="rotate(45 22 22)"/><path d="M14 14 6 6m0 0-4 4 8 8 4-4M30 30l8 8m0 0 4-4-8-8-4 4"/><path d="M31 13a6 6 0 0 1 0 0M28 9a9 9 0 0 1 7 7"/></g></svg>
     <div id="outcome" role="status" aria-live="polite"><h2></h2><p></p></div>
   </main>
 

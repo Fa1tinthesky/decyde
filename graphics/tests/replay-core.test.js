@@ -94,3 +94,14 @@ test('clearState resets the device to level 0', () => {
     alert_level: { value: 0 }, alert_message: { value: 'CLEAR' }, ships_over_cable: { value: 0 },
   });
 });
+
+test('alongPath walks a polyline by distance fraction', () => {
+  const pts = [[0, 0], [0, 1], [1, 1]]; // two ~equal legs near the equator
+  const mid = RC.alongPath(pts, 0.5);
+  assert.ok(Math.abs(mid[0]) < 0.01 && Math.abs(mid[1] - 1) < 0.01, `mid ${mid}`);
+  assert.deepStrictEqual(RC.alongPath(pts, 0), [0, 0]);
+  assert.deepStrictEqual(RC.alongPath(pts, 1), [1, 1]);
+  assert.deepStrictEqual(RC.alongPath(pts, 2), [1, 1]);
+  const q = RC.alongPath(pts, 0.25);
+  assert.ok(Math.abs(q[0]) < 0.01 && Math.abs(q[1] - 0.5) < 0.01, `quarter ${q}`);
+});
