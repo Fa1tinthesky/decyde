@@ -1,0 +1,95 @@
+import json
+import math
+import os
+import unittest
+
+from scenario import build_scenario as bs
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+GEO = os.path.join(HERE, "..", "graphics", "data", "tg_cables_baltic.geojson")
+
+
+def hav(a, b):
+    la1, lo1, la2, lo2 = map(math.radians, (a[0], a[1], b[0], b[1]))
+    h = math.sin((la2 - la1) / 2) ** 2 + math.cos(la1) * math.cos(la2) * math.sin((lo2 - lo1) / 2) ** 2
+    return 2 * 6371 * math.asin(math.sqrt(h))
+
+
+class BuildScenarioTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        with open(GEO) as f:
+            cls.geo = json.load(f)
+        cls.scn = bs.build(cls.geo)
+
+    def nearest_sample(self, t):
+        return min(self.scn["track"], key=lambda s: abs(bs.parse(s["t"]) - bs.parse(t)))
+
+    def test_cut_order_and_times(self):
+        cuts = self.scn["cuts"]
+        self.assertEqual(cuts["bcs"]["t"], "2024-11-17T08:00:00Z")
+        self.assertEqual(cuts["clion"]["t"], "2024-11-18T02:00:00Z")
+        times = [s["t"] for s in self.scn["track"]]
+        self.assertLess(times.index(self.nearest_sample(cuts["bcs"]["t"])["t"]),
+                        times.index(self.nearest_sample(cuts["clion"]["t"])["t"]))
+
+    def test_cut_positions(self):
+        b, c = self.scn["cuts"]["bcs"], self.scn["cuts"]["clion"]
+        self.assertLess(abs(b["lat"] - 56.791), 0.01)
+        self.assertLess(abs(b["lon"] - 19.849), 0.01)
+        self.assertLess(abs(c["lat"] - 55.855), 0.01)
+        self.assertLess(abs(c["lon"] - 17.358), 0.01)
+        d = hav((b["lat"], b["lon"]), (c["lat"], c["lon"]))
+        self.assertTrue(180 <= d <= 205, d)
+
+    def test_ais_off_at_cuts(self):
+        for k in ("bcs", "clion"):
+            self.assertIs(self.nearest_sample(self.scn["cuts"][k]["t"])["ais"], False)
+
+    def test_track_passes_through_cuts(self):
+        for k in ("bcs", "clion"):
+            cut = self.scn["cuts"][k]
+            s = self.nearest_sample(cut["t"])
+            self.assertLess(hav((s["lat"], s["lon"]), (cut["lat"], cut["lon"])), 2.0)
+
+    def test_clusters(self):
+        clusters, buoys = self.scn["clusters"], self.scn["buoys"]
+        self.assertTrue(5 <= len(clusters) <= 7, len(clusters))
+        for c in clusters:
+            n = sum(1 for b in buoys if b["cluster"] == c["id"])
+            self.assertTrue(3 <= n <= 6, (c["id"], n))
+        for k in ("bcs", "clion"):
+            cut = self.scn["cuts"][k]
+            self.assertTrue(any(hav((c["lat"], c["lon"]), (cut["lat"], cut["lon"])) < 2 for c in clusters), k)
+
+    def test_scenes_valid(self):
+        for key, sc in self.scn["scenes"].items():
+            ts = [bs.parse(e["t"]) for e in sc["events"]]
+            self.assertEqual(ts, sorted(ts), key)
+            self.assertTrue(all(bs.parse(sc["start"]) <= t <= bs.parse(sc["end"]) for t in ts), key)
+            for e in sc["events"]:
+                if e["kind"] == "alert":
+                    self.assertIn(e["level"], (0, 1, 2, 3))
+
+    def test_s2_claim(self):
+        ev = self.scn["scenes"]["s2"]["events"]
+        self.assertFalse(any(e["kind"] == "cut" and e.get("ref") == "clion" for e in ev))
+        ghosts = [e for e in ev if e["kind"] == "ghost"]
+        self.assertEqual(len(ghosts), 1)
+        c = self.scn["cuts"]["clion"]
+        self.assertLess(hav(ghosts[0]["at"], (c["lat"], c["lon"])), 0.5)
+        self.assertTrue(any(e["kind"] == "cut" and e.get("ref") == "bcs" for e in ev))
+
+    def test_labels(self):
+        sc = self.scn["scenes"]
+        for k in ("s1", "s2"):
+            self.assertEqual(sc[k]["label"], "RECONSTRUCTED FROM PUBLIC REPORTS")
+        for k in ("j", "d", "s"):
+            self.assertEqual(sc[k]["label"], "SIMULATED SCENARIO")
+
+    def test_deterministic(self):
+        self.assertEqual(json.dumps(bs.build(self.geo), sort_keys=True), json.dumps(self.scn, sort_keys=True))
+
+
+if __name__ == "__main__":
+    unittest.main()
