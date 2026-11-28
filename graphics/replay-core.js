@@ -69,9 +69,12 @@
   }
 
   function alertState(event) {
+    const lv = LEVELS[event.level];
+    let text = event.title.startsWith(`${lv} · `) ? event.title.slice(lv.length + 3) : event.title; // titles carry the level for the feed
+    text = text[0].toUpperCase() + text.slice(1);
     const st = {
       alert_level: { value: event.level },
-      alert_message: { value: `${LEVELS[event.level]}: ${event.title}` },
+      alert_message: { value: `${lv}: ${text}` },
       ships_over_cable: { value: 1 },
     };
     if (event.at) st.ship_location = { value: { latitude: event.at[0], longitude: event.at[1] } };
