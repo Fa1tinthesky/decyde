@@ -2,7 +2,7 @@
 (function () {
   const S = window.SCN, $ = (id) => document.getElementById(id);
   const P = (t) => (typeof t === 'number' ? t : Date.parse(t));
-  const C = { cab: '#38bdf8', gas: '#f59e0b', flag: '#ef4444', kin: '#a78bfa', inc: '#facc15', grey: '#64748b', bg: '#0b1220', l: ['#34d399', '#facc15', '#fb923c', '#ef4444'] };
+  const C = { cab: '#38bdf8', gas: '#f59e0b', flag: '#ef4444', kin: '#a78bfa', inc: '#facc15', grey: '#6b7280', bg: '#0e0e10', l: ['#34d399', '#facc15', '#fb923c', '#ef4444'] };
   const km = (a, b) => L.latLng(a).distanceTo(L.latLng(b)) / 1000;
 
   // ---------- map + static layers ----------
@@ -15,8 +15,8 @@
   const base = layer(), buoyLayer = layer(), bgLayer = layer(), overlay = layer(), trackLayer = layer(), shipLayer = layer();
 
   const lines = (f) => (f.t === 'LineString' ? [f.g] : f.g).map((line) => line.map((p) => [p[1], p[0]]));
-  D.pip.forEach((f) => L.polyline(lines(f), { color: C.gas, weight: 3, opacity: 0.45, interactive: false }).addTo(base));
-  D.cab.forEach((f) => L.polyline(lines(f), { color: C.cab, weight: 3, opacity: 0.5, interactive: false }).addTo(base));
+  D.pip.forEach((f) => L.polyline(lines(f), { color: C.gas, weight: 2, opacity: 0.3, interactive: false }).addTo(base)); // context, kept quiet
+  D.cab.forEach((f) => L.polyline(lines(f), { color: C.cab, weight: 2, opacity: 0.3, interactive: false }).addTo(base));
   L.polyline(S.cables.bcs, { color: C.cab, weight: 5, interactive: false }).addTo(base);
   L.polyline(S.cables.clion, { color: C.cab, weight: 5, interactive: false }).addTo(base);
 
@@ -30,7 +30,7 @@
 
   const buoyMk = {};
   S.buoys.forEach((b) => {
-    buoyMk[b.id] = L.circleMarker([b.lat, b.lon], { radius: 5, color: C.bg, weight: 1.5, fillColor: C.kin, fillOpacity: 1, interactive: false }).addTo(buoyLayer);
+    buoyMk[b.id] = L.circleMarker([b.lat, b.lon], { radius: 4.5, color: C.bg, weight: 1.5, fillColor: C.kin, fillOpacity: 1, interactive: false }).addTo(buoyLayer);
   });
   const clusterOf = Object.fromEntries(S.clusters.map((c) => [c.id, c]));
   const resetBuoys = () => Object.values(buoyMk).forEach((m) => m.setStyle({ fillColor: C.kin }));
@@ -85,7 +85,7 @@
     $('pushchip').className = '';
     document.querySelectorAll('#scenes button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.scene === key)));
     $('label').textContent = sc.label;
-    $('label').className = sc.label.includes('SIMULATED') ? 'sim' : '';
+    $('label').classList.toggle('sim', sc.label.includes('SIMULATED'));
     map.setView(sc.camera.center, sc.camera.zoom - ($('map').clientWidth < 1100 ? 0.5 : 0), { animate: false }); // small projectors see the same story
     buildSceneActors(sc);
     buildTicks(sc);
@@ -105,18 +105,19 @@
   // ---------- timeline ----------
   function buildTicks(sc) {
     const box = $('ticks'); box.innerHTML = ''; box.classList.remove('bought');
-    const lastLabel = { above: -1e4, below: -1e4 }, widthPx = box.clientWidth || 600;
-    const shortTitle = (e) => (e.kind === 'cut' ? `${e.ref === 'bcs' ? 'BCS' : 'C-Lion1'} cut` : e.kind === 'ghost' ? 'C-Lion1 saved' : RC.LEVELS[e.level]);
+    let lastLabel = -1e4;
+    const widthPx = box.clientWidth || 600;
+    const shortTitle = (e) => (e.kind === 'cut' ? `${e.ref === 'bcs' ? 'BCS' : 'C-Lion1'} cut` : e.kind === 'ghost' ? 'Real C-Lion1 cut' : RC.LEVELS[e.level]);
     sc.events.forEach((e, i) => {
       if (!['cut', 'ghost', 'alert', 'pass'].includes(e.kind)) return;
       const x = (RC.elapsedFor(sc, P(e.t)) / sc.durationS) * 100;
       const tk = document.createElement('i');
       tk.className = `tk ${e.kind}`; tk.style.left = `${x}%`; box.appendChild(tk);
-      const row = e.kind === 'alert' ? 'above' : 'below';
-      if (e.kind !== 'pass' && ((x - lastLabel[row]) / 100) * widthPx > 96) { // label widths are ~70-90px
+      if (e.kind === 'alert') tk.style.background = C.l[e.level];
+      if ((e.kind === 'cut' || e.kind === 'ghost') && ((x - lastLabel) / 100) * widthPx > 110) { // only the cuts carry words
         const tl = document.createElement('span');
-        tl.className = `tl ${row} ${e.kind === 'alert' ? `l${e.level}` : 'cut'}`; tl.style.left = `${x}%`; tl.textContent = shortTitle(e);
-        box.appendChild(tl); lastLabel[row] = x;
+        tl.className = 'tl'; tl.style.left = `${x}%`; tl.textContent = shortTitle(e);
+        box.appendChild(tl); lastLabel = x;
       }
     });
     const firstAlert = sc.events.find((e) => e.kind === 'alert'), ghost = sc.events.find((e) => e.kind === 'ghost');
@@ -140,13 +141,13 @@
     if (!list.length) { feed.innerHTML = '<li class="empty">Watching. No events yet.</li>'; renderEvidence(null); return; }
     const day0 = sc.start.slice(0, 10);
     feed.innerHTML = '';
-    list.map((e, i) => [e, i]).reverse().slice(0, 6).forEach(([e, i]) => {
+    list.map((e, i) => [e, i]).reverse().slice(0, 4).forEach(([e, i], row) => {
       const li = document.createElement('li');
       li.dataset.k = e.kind; li.dataset.i = i; li.tabIndex = 0;
       let title = e.title, badge = '';
       if (e.kind === 'alert') { const parts = e.title.split(' · '); badge = `<span class="lv lv${e.level}">${parts[0]}</span>`; title = parts.slice(1).join(' · '); title = title[0].toUpperCase() + title.slice(1); }
       const plus = e.t.slice(0, 10) !== day0 ? '<sup>+1</sup>' : '';
-      li.innerHTML = `<time>${e.t.slice(11, 16)}${plus}</time><div class="t">${badge}${title}</div><div class="d">${e.detail}</div>`;
+      li.innerHTML = `<time>${e.t.slice(11, 16)}${plus}</time><div class="t">${badge}${title}</div>${row === 0 ? `<div class="d">${e.detail}</div>` : ''}`;
       if (i === state.sel) li.classList.add('sel');
       feed.appendChild(li);
     });
