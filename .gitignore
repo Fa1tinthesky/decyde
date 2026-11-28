@@ -1,0 +1,11 @@
+# secrets — Verhaert device token
+att/.env
+graphics/att-config.js
+# local tooling / scratch
+.superpowers/
+__pycache__/
+*.pyc
+.impeccable/review/
+.impeccable/mocks/
+.impeccable/questions/
+.impeccable/hook.cache.json

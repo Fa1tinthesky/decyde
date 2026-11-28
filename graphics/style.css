@@ -1,0 +1,7 @@
+:root{--bg:#0b1220;--panel:#111a2e;--line:#1e2a44;--text:#e6edf7;--muted:#8da2c0;--cab:#38bdf8;--gas:#f59e0b;--wind:#34d399;--ship:#64748b;--flag:#ef4444;--kin:#a78bfa;--inc:#facc15}
+*{box-sizing:border-box;margin:0}
+html,body{width:1600px;height:900px;background:var(--bg);color:var(--text);font-family:Inter,"Segoe UI",system-ui,sans-serif;overflow:hidden}
+h1{font-size:44px;font-weight:750;letter-spacing:-.02em}
+.sub{color:var(--muted);font-size:22px;margin-top:8px}
+.wrap{padding:56px 64px;height:100%;display:flex;flex-direction:column}
+.foot{margin-top:auto;color:var(--muted);font-size:15px}
