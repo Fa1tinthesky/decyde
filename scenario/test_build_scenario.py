@@ -87,6 +87,17 @@ class BuildScenarioTest(unittest.TestCase):
         for k in ("j", "d", "s"):
             self.assertEqual(sc[k]["label"], "SIMULATED SCENARIO")
 
+    def test_jam_scene_has_six_ships_in_zone(self):
+        j = self.scn["scenes"]["j"]
+        c, r = j["jam"]["center"], j["jam"]["radiusKm"]
+        t = bs.parse("2026-11-30T03:14:00Z")
+        inside = 0
+        for sh in j["ships"]:
+            p = min(sh["pts"], key=lambda q: abs(bs.parse(q["t"]) - t))
+            inside += hav(c, (p["lat"], p["lon"])) < r
+        self.assertEqual(len(j["ships"]), 6)
+        self.assertGreaterEqual(inside, 5)
+
     def test_deterministic(self):
         self.assertEqual(json.dumps(bs.build(self.geo), sort_keys=True), json.dumps(self.scn, sort_keys=True))
 
