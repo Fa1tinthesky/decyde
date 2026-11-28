@@ -241,7 +241,7 @@ def build(geo):
            "Anchor dragged ~190 km across two cables. Nobody intervened."),
     ]
     ev_alert = {"ais": "Lost 06:30 UTC in cable zone", "buoys": f"Drag sound · 3 of 4 buoys ({c_bcs['id']})",
-                "position": "Kin'Trust63 fix ±5 km", "galileo": "Buoy positions authenticated (OSNMA)"}
+                "position": "Acoustic cross-bearing ±2 km", "galileo": "Buoy positions authenticated (OSNMA)"}
     s2 = [
         ev(win[0], "info", "Yi Peng 3 · Ust-Luga → Port Said", "Same night, with Cable Watch watching.",
            at=ship_at(win[0])),
@@ -291,9 +291,9 @@ def build(geo):
         ev("2026-11-30T03:41:00Z", "alert", "ALERT · jammer located ±3 km",
            "Silent zone + position jumps intersect on one vessel.", level=3, push=True, at=jam["center"],
            evidence={"ais": "Position jumps · 6 ships", "buoys": "Silent zone 20 km",
-                     "position": "Jammer centre ±3 km", "galileo": "OSNMA rejects spoofed GPS"}),
-        ev("2026-11-30T03:50:00Z", "info", "Galileo OSNMA: buoy positions authentic",
-           "Our own buoys reject the fake GPS signal."),
+                     "position": "Jammer centre ±3 km", "galileo": "Out-of-zone buoys OSNMA-authenticated"}),
+        ev("2026-11-30T03:50:00Z", "info", "Galileo OSNMA: buoy fixes still authentic",
+           "Buoys outside the zone keep OSNMA-authenticated Galileo positions."),
     ]
 
     # --- scene D: dark vessel (simulated) ---
@@ -339,12 +339,14 @@ def build(geo):
                      "position": "Kin'Trust63 ±5 km at C-Lion1", "galileo": "Buoy positions authenticated (OSNMA)"}),
     ]
 
+    pace = [[0, win[0]], [3, "2024-11-17T06:30:00Z"], [15, "2024-11-17T08:10:00Z"], [20, "2024-11-17T12:45:00Z"],
+            [26, "2024-11-18T01:30:00Z"], [31, "2024-11-18T02:15:00Z"], [36, win[1]]]  # (elapsed s, sim time)
     windows = [win, ("2026-11-30T02:00:00Z", "2026-11-30T09:00:00Z")]
     scenes = {
         "s1": {"key": "s1", "title": "As it happened", "label": RECON, "start": win[0], "end": win[1],
-               "durationS": 36, "camera": cam, "events": s1},
-        "s2": {"key": "s2", "title": "With Cable Watch", "label": RECON, "start": win[0], "end": win[1],
-               "durationS": 36, "camera": cam, "events": s2},
+               "durationS": 36, "camera": cam, "pace": pace, "events": s1},
+        "s2": {"key": "s2", "title": "With Cable Watch", "label": "TRACK RECONSTRUCTED · RESPONSE SIMULATED", "start": win[0], "end": win[1],
+               "durationS": 36, "camera": cam, "pace": pace, "events": s2},
         "j": {"key": "j", "title": "Jamming attack", "label": SIM, "start": "2026-11-30T03:00:00Z",
               "end": "2026-11-30T04:30:00Z", "durationS": 30, "camera": {"center": jam["center"], "zoom": 9},
               "events": j, "jam": jam,
