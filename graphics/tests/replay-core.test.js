@@ -73,7 +73,8 @@ test('jitter is deterministic and bounded', () => {
 test('alertState builds the Verhaert device state body', () => {
   const st = RC.alertState({ level: 3, title: 'ALERT · coast guard dispatched', at: [56.79, 19.85] });
   assert.strictEqual(st.alert_level.value, 3);
-  assert.strictEqual(st.alert_message.value, 'ALERT: ALERT · coast guard dispatched');
+  assert.strictEqual(st.alert_message.value, 'ALERT: Coast guard dispatched');
+  assert.strictEqual(RC.alertState({ level: 1, title: 'AIS positions jumping' }).alert_message.value, 'WATCH: AIS positions jumping');
   assert.deepStrictEqual(st.ship_location.value, { latitude: 56.79, longitude: 19.85 });
   assert.strictEqual(st.ships_over_cable.value, 1);
   assert.ok(!('ship_location' in RC.alertState({ level: 2, title: 'x' })));
