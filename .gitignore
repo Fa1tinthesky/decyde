@@ -9,3 +9,7 @@ __pycache__/
 .impeccable/mocks/
 .impeccable/questions/
 .impeccable/hook.cache.json
+
+# Open Waters AIS token (live tab)
+vessel-buoy-monitoring/.env
+.venv/

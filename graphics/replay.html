@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Cable Watch · Incident replay</title>
+<link rel="icon" href="data:,">
 <link rel="stylesheet" href="fonts.css">
 <link rel="stylesheet" href="vendor/leaflet.css">
 <style>
@@ -80,6 +81,11 @@ kbd{display:inline-grid;place-items:center;min-width:28px;height:28px;padding:0 
 #pushchip.sent{display:flex;background:rgba(52,211,153,.12);color:var(--l0)}
 #pushchip.offline{display:flex;background:rgba(251,146,60,.12);color:var(--l2)}
 #pushchip svg{width:20px;height:20px;flex:none}
+#pushchip.live{display:flex;background:rgba(56,189,248,.12);color:var(--cab)}
+.livedot{width:10px;height:10px;border-radius:50%;background:#ef4444;flex:none;animation:blink 1.6s ease-in-out infinite}
+@keyframes blink{50%{opacity:.35}}
+@media (prefers-reduced-motion:reduce){.livedot{animation:none}}
+#feed li[data-k="live"]{cursor:pointer}
 
 .rh{display:flex;justify-content:space-between;align-items:baseline;padding:22px var(--pad) 10px;font-size:24px;font-weight:400}
 .rh small{font-size:17px;color:var(--faint);font-weight:400}
@@ -188,6 +194,9 @@ kbd{display:inline-grid;place-items:center;min-width:28px;height:28px;padding:0 
         <button data-scene="d" aria-pressed="false"><kbd>D</kbd>Dark ship</button>
         <button data-scene="s" aria-pressed="false"><kbd>S</kbd>Spoofing</button>
       </div>
+      <div class="seg">
+        <button id="liveBtn" aria-pressed="false"><kbd>L</kbd><span class="livedot"></span>Live</button>
+      </div>
     </nav>
   </header>
 
@@ -197,7 +206,7 @@ kbd{display:inline-grid;place-items:center;min-width:28px;height:28px;padding:0 
       <span><i class="sw" style="background:var(--cab)"></i>Cables</span>
       <span><i class="sw" style="background:var(--gas)"></i>Gas pipelines</span>
       <span><i class="dot" style="background:var(--kin)"></i>Listening buoys</span>
-      <span><i class="dot" style="background:var(--grey)"></i>Other ships (synthetic)</span>
+      <span id="shipsLegend"><i class="dot" style="background:var(--grey)"></i>Other ships (synthetic)</span>
       <span id="label" class="pill">RECONSTRUCTED FROM PUBLIC REPORTS</span>
     </div>
     <div id="outcome" role="status" aria-live="polite"><h2></h2><p></p></div>
@@ -233,5 +242,6 @@ kbd{display:inline-grid;place-items:center;min-width:28px;height:28px;padding:0 
 <script src="att-config.js" onerror="void 0"></script>
 <script src="push.js"></script>
 <script src="replay.js"></script>
+<script src="live.js"></script>
 </body>
 </html>
