@@ -1,36 +1,43 @@
+"""One server for the whole demo: the replay page (graphics/), its Live tab API, and the legacy monitor.
+
+Run from this folder:  uvicorn app:app --host 127.0.0.1 --port 8000
+Keep 127.0.0.1: graphics/att-config.js holds the Verhaert token, and port 8000 is the origin Verhaert's CORS allows.
+"""
+from contextlib import asynccontextmanager
 from pathlib import Path
+
 from fastapi import FastAPI, Request
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from routers import ais, cables, buoys, coverage, vessels
-
-
+from routers import ais, buoys, cables, coverage, live, vessels
 
 BASE_DIR = Path(__file__).resolve().parent
+GRAPHICS_DIR = BASE_DIR.parent / "graphics"
 
-app = FastAPI()
 
-app.include_router(ais.router)
-app.include_router(cables.router)
-app.include_router(buoys.router)
-app.include_router(coverage.router)
-app.include_router(vessels.router)
+@asynccontextmanager
+async def lifespan(app):
+    ais.start_listener()  # collect ships from startup, so the Live tab has data the moment it opens
+    yield
 
-app.mount(
-    "/static",
-    StaticFiles(directory=str(BASE_DIR / "static")),
-    name="static"
-)
 
-templates = Jinja2Templates(
-    directory=str(BASE_DIR / "templates")
-)
+app = FastAPI(lifespan=lifespan)
+app.add_middleware(GZipMiddleware, minimum_size=1000)
 
-@app.get("/")
-async def home(request: Request):
-    return templates.TemplateResponse(
-        request=request,
-        name="index.html",
-        context={}
-    )
+for r in (ais, cables, buoys, coverage, vessels, live):
+    app.include_router(r.router)
+
+app.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="static")
+templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
+
+
+@app.get("/legacy")
+async def legacy(request: Request):
+    """The original monitor UI (light map, raw GeoJSON layers)."""
+    return templates.TemplateResponse(request=request, name="index.html", context={})
+
+
+# Last, so the API routes above win: everything else is the replay page and its assets.
+app.mount("/", StaticFiles(directory=str(GRAPHICS_DIR), html=True), name="graphics")

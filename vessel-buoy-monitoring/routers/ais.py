@@ -40,6 +40,16 @@ browser_clients: set[WebSocket] = set()
 # Only one upstream connection
 listener_task = None
 
+# Last upstream state, shown by the Live tab
+feed_status = {"status": "connecting" if OPENWATERS_TOKEN else "no token", "message": ""}
+
+
+def start_listener():
+    """Start the Open Waters stream once; called at server startup and by legacy browser sockets."""
+    global listener_task
+    if OPENWATERS_TOKEN and (listener_task is None or listener_task.done()):
+        listener_task = asyncio.create_task(openwaters_listener())
+
 
 # --------------------------------------------------
 # HEADERS
@@ -102,6 +112,7 @@ async def openwaters_listener():
             ) as ais_ws:
 
                 logger.info("Connected to Open Waters")
+                feed_status.update(status="connected", message="")
 
                 await broadcast({
                     "type": "connection_status",
@@ -154,6 +165,7 @@ async def openwaters_listener():
                     elif message_type == "error":
 
                         logger.error("AIS subscription error: %s", data)
+                        feed_status.update(status="error", message=str(data.get("error", "subscription failed")))
 
                         await broadcast({
                             "type": "connection_status",
@@ -186,6 +198,7 @@ async def openwaters_listener():
             raise
 
         except Exception as exc:
+            feed_status.update(status="reconnecting", message=str(exc))
 
             await broadcast({
                 "type": "connection_status",
@@ -205,8 +218,6 @@ async def openwaters_listener():
 @router.websocket("/ws/ais")
 async def ais_websocket(websocket: WebSocket):
 
-    global listener_task
-
     await websocket.accept()
 
     browser_clients.add(websocket)
@@ -220,12 +231,7 @@ async def ais_websocket(websocket: WebSocket):
             "status": "connected",
         })
 
-        # Start Open Waters listener only once.
-        if listener_task is None or listener_task.done():
-
-            listener_task = asyncio.create_task(
-                openwaters_listener()
-            )
+        start_listener()
 
         # Send vessels already received before this browser connected.
         for vessel in get_all_vessels():

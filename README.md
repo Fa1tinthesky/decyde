@@ -2,16 +2,22 @@
 
 Detecting ships that threaten Baltic seabed cables. This repo holds the pitch demo (an incident replay), research notes and the Verhaert Connect bridge.
 
-## Run the incident replay
+## Run the demo (replay + live data)
 
-Needs only Python 3 and Chrome. There is nothing to install.
+One server serves the replay scenes and the **Live** tab (real AIS ships over the modelled buoy network):
 
 ```bash
-cd graphics
-python3 -m http.server 8000 --bind 127.0.0.1
+cd vessel-buoy-monitoring
+python3 -m venv .venv && .venv/bin/pip install -r requirements.txt   # first time only
+.venv/bin/uvicorn app:app --host 127.0.0.1 --port 8000
 ```
 
-Then open **http://localhost:8000/replay.html**.
+Then open **http://localhost:8000/replay.html** and press `L` for Live.
+
+- Live data needs an Open Waters token in `vessel-buoy-monitoring/.env` (`OPENWATERS_TOKEN=...`, gitignored; never commit it).
+- Replay only, no install: `cd graphics && python3 -m http.server 8000 --bind 127.0.0.1`. The Live tab then says "Live data offline"; the scenes work as before.
+- The original monitor UI is still at http://localhost:8000/legacy.
+- After changing `vessel-buoy-monitoring/data/buoys.geojson`, run `python3 vessel-buoy-monitoring/prepare_buoys.py` to rebuild the small `graphics/data/buoys.json` the page loads.
 
 - Always use `localhost`, not `127.0.0.1` or a file path. Verhaert Connect only accepts browser requests from `http://localhost:8000`, so any other address shows "Push offline".
 - Keep `--bind 127.0.0.1`. Without it, anyone on the same Wi-Fi can download the device token (see below).
@@ -28,6 +34,7 @@ Then open **http://localhost:8000/replay.html**.
 | `Space` | Pause / play |
 | `←` `→` | Previous / next event |
 | `R` | Restart the current scene |
+| `L` | Live: real ships now, slow cargo ships and tankers inside buoy coverage flagged WATCH |
 
 To open a scene paused at a given moment (useful for rehearsal), add `#scene=s2&at=20` to the address, where `at` is the number of seconds into the scene.
 
@@ -54,6 +61,7 @@ Scenes 2, J, D and S send their alerts to the Verhaert Connect device, which pus
 ```bash
 python3 -m unittest scenario.test_build_scenario   # scenario data
 node --test graphics/tests/*.test.js               # playback core + push
+(cd vessel-buoy-monitoring && python3 -m unittest test_live_service)   # live coverage + flag rule
 python3 scenario/build_scenario.py                 # regenerate graphics/scenario.js
 ```
 

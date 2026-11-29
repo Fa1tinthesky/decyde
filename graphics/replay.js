@@ -78,6 +78,7 @@
   function loadScene(key) {
     const sc = S.scenes[key];
     if (!sc) return;
+    if (window.LIVE) LIVE.stop();
     const run = state.run + 1;
     if (pusher) pusher.clear().then((r) => { if (r === 'offline' && run === state.run) chip('offline'); }); // never awaited: the replay must not stall on the network
     state.key = key; state.sc = sc; state.run += 1; state.elapsed = 0; state.shown = -1; state.sel = null;
@@ -425,7 +426,7 @@
   }
 
   // ---------- input ----------
-  document.querySelectorAll('#scenes button').forEach((b) => b.addEventListener('click', () => { loadScene(b.dataset.scene); b.blur(); }));
+  document.querySelectorAll('#scenes button[data-scene]').forEach((b) => b.addEventListener('click', () => { loadScene(b.dataset.scene); b.blur(); }));
   $('play').addEventListener('click', () => (state.playing ? pause() : play()));
   $('track').addEventListener('click', (ev) => {
     if (!state.sc) return;
@@ -437,6 +438,7 @@
     if (ev.ctrlKey || ev.metaKey || ev.altKey || ev.repeat) return;
     const k = ev.key.toLowerCase();
     if (KEYS[k]) { loadScene(KEYS[k]); return; }
+    if (k === 'l' && window.LIVE) { LIVE.start(); return; }
     if (!state.sc) return;
     if (k === ' ') { ev.preventDefault(); state.playing ? pause() : play(); }
     else if (k === 'arrowright') { const n = RC.nextEventT(state.sc.events, state.t); if (n != null) seek(n); }
@@ -456,5 +458,5 @@
     loadScene(h.get('scene'));
     if (h.has('at')) { pause(); state.silent = true; try { seek(RC.simTimeAt(state.sc, Number(h.get('at')) || 0)); } finally { state.silent = false; } }
   }
-  window.REPLAY = { loadScene, play, pause, seek, state }; // console hook for rehearsal and captures
+  window.REPLAY = { loadScene, play, pause, seek, state, map, clearOverlays, layers: { buoys: buoyLayer, base, names: [bcsName, clionName] } }; // live.js and console/capture hooks
 })();
