@@ -26,6 +26,14 @@ async def lifespan(app):
 app = FastAPI(lifespan=lifespan)
 app.add_middleware(GZipMiddleware, minimum_size=1000)
 
+
+@app.middleware("http")
+async def revalidate(request, call_next):
+    """Browsers must re-check files (cheap 304 via ETag), so an edit or git pull shows up on reload."""
+    response = await call_next(request)
+    response.headers.setdefault("Cache-Control", "no-cache")
+    return response
+
 for r in (ais, cables, buoys, coverage, vessels, live):
     app.include_router(r.router)
 
