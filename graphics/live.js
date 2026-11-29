@@ -54,7 +54,7 @@
 
     $('feedCount').textContent = `${flags.length} flagged`;
     $('feed').innerHTML = flags.length
-      ? flags.slice(0, 4).map((f, i) => `<li data-k="live" data-i="${i}" tabindex="0"><time>${f.time}</time><div class="t"><span class="lv lv1">WATCH</span>${esc(f.name)}</div>${i === 0 ? `<div class="d">${esc(f.reason)} · ${f.distM} m from a buoy on ${esc(f.cable === 'Unnamed cable' ? 'a monitored cable' : f.cable)}</div>` : ''}</li>`).join('')
+      ? flags.map((f, i) => `<li data-k="live" data-i="${i}" tabindex="0"><time>${f.time}</time><div class="t"><span class="lv lv1">WATCH</span>${esc(f.name)}</div>${i === 0 ? `<div class="d">${esc(f.reason)} · ${f.distM} m from a buoy on ${esc(f.cable === 'Unnamed cable' ? 'a monitored cable' : f.cable)}</div>` : ''}</li>`).join('')
       : `<li class="empty">${up ? 'No slow cargo ships or tankers inside buoy coverage right now.' : 'Waiting for the AIS feed.'}</li>`;
 
     const s = d.stats, n = (x) => x.toLocaleString('en-US');

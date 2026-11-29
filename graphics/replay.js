@@ -143,7 +143,7 @@
     if (!list.length) { feed.innerHTML = '<li class="empty">Watching. No events yet.</li>'; renderEvidence(null); return; }
     const day0 = sc.start.slice(0, 10);
     feed.innerHTML = '';
-    list.map((e, i) => [e, i]).reverse().slice(0, 4).forEach(([e, i], row) => {
+    list.map((e, i) => [e, i]).reverse().forEach(([e, i], row) => {
       const li = document.createElement('li');
       li.dataset.k = e.kind; li.dataset.i = i; li.tabIndex = 0;
       let title = e.title, badge = '';
