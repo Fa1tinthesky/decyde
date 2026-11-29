@@ -17,6 +17,7 @@ Then open **http://localhost:8000/replay.html** and press `L` for Live.
 - Live data needs an Open Waters token in `vessel-buoy-monitoring/.env` (`OPENWATERS_TOKEN=...`, gitignored; never commit it).
 - Replay only, no install: `cd graphics && python3 -m http.server 8000 --bind 127.0.0.1`. The Live tab then says "Live data offline"; the scenes work as before.
 - The original monitor UI is still at http://localhost:8000/legacy.
+- Live also shows **Galileo** status (galmon.eu: healthy satellites, how many sign OSNMA) and **yesterday's GNSS jamming** over the Baltic (gpsjam.org, from aircraft), with the number of buoys inside jammed zones. After `git pull`, rerun the `pip install -r requirements.txt` line (new: `h3`).
 - After changing `vessel-buoy-monitoring/data/buoys.geojson`, run `python3 vessel-buoy-monitoring/prepare_buoys.py` to rebuild the small `graphics/data/buoys.json` the page loads.
 
 - Always use `localhost`, not `127.0.0.1` or a file path. Verhaert Connect only accepts browser requests from `http://localhost:8000`, so any other address shows "Push offline".
@@ -61,7 +62,7 @@ Scenes 2, J, D and S send their alerts to the Verhaert Connect device, which pus
 ```bash
 python3 -m unittest scenario.test_build_scenario   # scenario data
 node --test graphics/tests/*.test.js               # playback core + push
-(cd vessel-buoy-monitoring && python3 -m unittest test_live_service)   # live coverage + flag rule
+(cd vessel-buoy-monitoring && .venv/bin/python -m unittest test_live_service test_gnss_service)   # live rules, Galileo, jamming
 python3 scenario/build_scenario.py                 # regenerate graphics/scenario.js
 ```
 

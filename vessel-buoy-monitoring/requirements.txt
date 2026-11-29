@@ -4,3 +4,4 @@ httpx
 websockets
 python-dotenv
 jinja2
+h3
