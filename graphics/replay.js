@@ -91,7 +91,7 @@
     buildSceneActors(sc);
     buildTicks(sc);
     renderFeed(true);
-    play();
+    pause(); // scenes wait for Space / Play, so the presenter sets the pace
   }
 
   function buildSceneActors(sc) {
@@ -408,7 +408,7 @@
     }
     last = now;
   }
-  function play() { if (!state.sc) return; if (state.elapsed >= state.sc.durationS) return loadScene(state.key); state.playing = true; $('play').innerHTML = PAUSE; }
+  function play() { if (!state.sc) return; if (state.elapsed >= state.sc.durationS) loadScene(state.key); state.playing = true; $('play').innerHTML = PAUSE; }
   function pause() { state.playing = false; $('play').innerHTML = PLAY; }
 
   function seek(tMs) {
