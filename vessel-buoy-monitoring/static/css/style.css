@@ -1,0 +1,162 @@
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: Arial, sans-serif;
+  background: #101820;
+  color: white;
+}
+
+header {
+  height: 60px;
+  padding: 0 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #172631;
+}
+
+header h2 {
+  margin: 0;
+}
+
+#connectionStatus {
+  color: #e5b94c;
+}
+
+#connectionStatus.connected {
+  color: #42cf83;
+}
+
+#connectionStatus.error {
+  color: #ff5555;
+}
+
+main {
+  display: flex;
+  height: calc(100vh - 60px);
+}
+
+#map {
+  flex: 1;
+  height: 100%;
+}
+
+.panel {
+  width: 290px;
+  padding: 20px;
+  overflow-y: auto;
+  background: #172631;
+}
+
+.panel h3 {
+  margin-top: 0;
+}
+
+.panel label {
+  display: block;
+  margin: 15px 0;
+  cursor: pointer;
+}
+
+.panel input {
+  margin-right: 8px;
+}
+
+.panel hr {
+  border: 0;
+  border-top: 1px solid #40515e;
+  margin: 25px 0;
+}
+
+#vesselDetails {
+  font-size: 13px;
+  line-height: 1.8;
+  overflow-wrap: anywhere;
+}
+
+.vessel-dot {
+  width: 13px;
+  height: 13px;
+  background: #168cff;
+  border: 2px solid white;
+  border-radius: 50%;
+}
+
+.vessel-dot.stale {
+  background: #e8b52d;
+}
+
+.vessel-dot.old {
+  background: #888888;
+}
+
+.buoy-marker {
+  width: 14px;
+  height: 14px;
+  border: 2px solid #ffffff;
+  border-radius: 50%;
+  box-shadow: 0 0 5px rgba(0, 0, 0, 0.5);
+}
+
+@media (max-width: 700px) {
+  main {
+    flex-direction: column;
+  }
+
+  #map {
+    height: 65%;
+  }
+
+  .panel {
+    width: 100%;
+    height: 35%;
+  }
+}
+
+/* --------------------------------------------------
+   STATISTICS STATUS INDICATORS
+-------------------------------------------------- */
+
+.status-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  margin-right: 7px;
+  flex-shrink: 0;
+}
+
+.coverage-dot {
+  background-color: #a855f7;
+}
+
+/* Vessel status */
+
+.vessel-updated {
+  background-color: #3b82f6;
+}
+
+.vessel-stale {
+  background-color: #f59e0b;
+}
+
+.vessel-old {
+  background-color: #9ca3af;
+}
+
+/* Buoy status */
+
+.buoy-operational {
+  background-color: #22c55e;
+}
+
+.buoy-error {
+  background-color: #ef4444;
+}
+
+.buoy-offline {
+  background-color: #171717;
+}
