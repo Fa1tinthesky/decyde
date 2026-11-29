@@ -416,7 +416,10 @@
     if (!sc) return;
     const target = Math.max(P(sc.start), Math.min(P(sc.end), tMs));
     if (target < state.t) {
-      // rebuild overlays silently up to the target; pushes are deduped by run key anyway
+      // replaying from earlier is a new run: fresh push keys, and the device is reset first,
+      // because Verhaert's rule only notifies when alert_level changes
+      state.run += 1;
+      if (pusher) pusher.clear();
       clearOverlays(); buildSceneActors(sc); $('pushchip').className = '';
       state.silent = true;
       try { onTick(target); } finally { state.silent = false; }
