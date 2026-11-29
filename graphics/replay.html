@@ -82,7 +82,8 @@ kbd{display:inline-grid;place-items:center;min-width:28px;height:28px;padding:0 
 #pushchip.offline{display:flex;background:rgba(251,146,60,.12);color:var(--l2)}
 #pushchip svg{width:20px;height:20px;flex:none}
 #pushchip.live{display:flex;background:rgba(56,189,248,.12);color:var(--cab)}
-.livedot{width:10px;height:10px;border-radius:50%;background:#ef4444;flex:none;animation:blink 1.6s ease-in-out infinite}
+.livedot{width:10px;height:10px;border-radius:50%;background:#ef4444;flex:none}
+#liveBtn[aria-pressed="true"] .livedot,#pushchip.live .livedot{animation:blink 1.6s ease-in-out infinite} /* blinks only while live data flows */
 @keyframes blink{50%{opacity:.35}}
 @media (prefers-reduced-motion:reduce){.livedot{animation:none}}
 #feed li[data-k="live"]{cursor:pointer}
