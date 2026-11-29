@@ -32,9 +32,9 @@ Then open **http://localhost:8000/replay.html** and press `L` for Live.
 | `2` | With Cable Watch: the same night, second cut prevented |
 | `J` | Jamming attack (simulated) |
 | `D` / `S` | Dark ship / spoofed position (simulated, for Q&A) |
-| `Space` | Pause / play |
+| `Space` | Play / pause (scenes open paused, so you start them when ready) |
 | `←` `→` | Previous / next event |
-| `R` | Restart the current scene |
+| `R` | Restart the current scene (paused) |
 | `L` | Live: real ships now, slow cargo ships and tankers inside buoy coverage flagged WATCH |
 
 To open a scene paused at a given moment (useful for rehearsal), add `#scene=s2&at=20` to the address, where `at` is the number of seconds into the scene.
