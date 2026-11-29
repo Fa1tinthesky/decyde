@@ -7,11 +7,13 @@
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`); // ship names come from AIS: untrusted
 
   // Two canvas panes: thousands of markers draw as pixels, not DOM nodes, and buoys stay under ships.
-  ['liveBuoys', 'liveShips'].forEach((p, i) => { map.createPane(p).style.zIndex = 390 + i * 5; });
-  const buoyCanvas = L.canvas({ pane: 'liveBuoys', padding: 0.3 }), shipCanvas = L.canvas({ pane: 'liveShips', padding: 0.3 });
-  const root = L.layerGroup(), buoyLayer = L.layerGroup().addTo(root), shipLayer = L.layerGroup().addTo(root), selLayer = L.layerGroup().addTo(root);
+  ['liveJam', 'liveBuoys', 'liveShips'].forEach((p, i) => { map.createPane(p).style.zIndex = 385 + i * 5; });
+  const jamCanvas = L.canvas({ pane: 'liveJam', padding: 0.3 }), buoyCanvas = L.canvas({ pane: 'liveBuoys', padding: 0.3 }), shipCanvas = L.canvas({ pane: 'liveShips', padding: 0.3 });
+  const root = L.layerGroup(), jamLayer = L.layerGroup().addTo(root), buoyLayer = L.layerGroup().addTo(root), shipLayer = L.layerGroup().addTo(root), selLayer = L.layerGroup().addTo(root);
+  const SOURCES = 'GNSS interference: gpsjam.org (aircraft, previous day) · Galileo: galmon.eu';
+  const CHECK = '<svg class="ck" viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
   const shipPool = [];
-  let active = false, timer = null, buoyData = null, flags = [], legendHTML = null;
+  let active = false, timer = null, buoyData = null, jamLoaded = false, flags = [], legendHTML = null;
 
   // A buoy covers DETECT_M; at Baltic-wide zoom that is under a pixel, so keep a visible minimum.
   function buoyRadiusPx() {
@@ -28,6 +30,15 @@
     buoyData = await (await fetch('data/buoys.json')).json();
     const r = buoyRadiusPx();
     buoyData.b.forEach(([lat, lon]) => L.circleMarker([lat, lon], { renderer: buoyCanvas, radius: r, stroke: false, fillColor: C.kin, fillOpacity: 0.45, interactive: false }).addTo(buoyLayer));
+  }
+
+  // Yesterday's GNSS interference (gpsjam scale): red above 10 % of aircraft affected, amber 2-10 %.
+  async function loadJamming() {
+    if (jamLoaded) return;
+    const d = await (await fetch('/api/jamming')).json();
+    if (!d.cells.length) return; // not fetched yet (offline at startup): the next Live start retries
+    jamLoaded = true;
+    d.cells.forEach((c) => L.polygon(c.poly, { renderer: jamCanvas, stroke: false, fillColor: c.level === 2 ? '#ef4444' : '#fb923c', fillOpacity: c.level === 2 ? 0.26 : 0.12, interactive: false }).addTo(jamLayer));
   }
 
   function drawShips(ships) {
@@ -59,8 +70,13 @@
 
     const s = d.stats, n = (x) => x.toLocaleString('en-US');
     $('evFor').textContent = 'live network';
-    $('evList').innerHTML = [['Ships', `${n(s.fresh)} on AIS now`], ['Coverage', `${n(s.inCoverage)} inside buoy range`], ['Flagged', `${n(s.flagged)} slow or anchored`], ['Buoys', `${n(s.buoys)} modelled · 1.5 km`]]
-      .map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd><span></span>`).join('');
+    const g = d.galileo, j = d.jam;
+    $('evList').innerHTML = [
+      ['Ships', `${n(s.fresh)} on AIS · ${n(s.inCoverage)} in range`, ''],
+      ['Buoys', `${n(s.buoys)} modelled · 1.5 km`, ''],
+      ['Jamming', j ? `${n(j.buoys)} buoys in jammed zones` : 'Map not loaded', ''],
+      ['Galileo', g ? `${g.healthy} healthy · ${g.osnma} signing OSNMA` : 'Status unavailable', g && g.osnma ? CHECK : ''],
+    ].map(([k, v, icon]) => `<dt>${k}</dt><dd>${v}</dd>${icon || '<span></span>'}`).join('');
   }
 
   function renderOffline() {
@@ -101,14 +117,16 @@
     R.layers.names.forEach((l) => R.layers.base.removeLayer(l)); // scene labels; clearOverlays puts them back
     document.querySelectorAll('#scenes button').forEach((b) => b.setAttribute('aria-pressed', String(b.id === 'liveBtn')));
     $('label').textContent = 'LIVE AIS · BUOY NETWORK MODELLED'; $('label').classList.add('sim');
-    const legend = $('shipsLegend'); legendHTML = legend.innerHTML; legend.innerHTML = '<i class="dot" style="background:#cbd5e1"></i>Ships (live AIS)';
+    const legend = $('shipsLegend'); legendHTML = legend.innerHTML; legend.innerHTML = '<i class="dot" style="background:#cbd5e1"></i>Ships (live AIS)<i class="sw" style="background:#ef4444;opacity:.7;margin-left:17px"></i>GNSS jamming';
     $('ticks').innerHTML = ''; $('ticks').classList.remove('bought');
     $('fill').style.width = '100%'; $('fill').style.background = C.cab; $('playhead').style.left = '100%';
     $('speed').textContent = 'Live';
     $('feed').innerHTML = '<li class="empty">Connecting to the live feed…</li>'; $('feedCount').textContent = '';
     map.fitBounds([[53.8, 10.5], [61.8, 29.8]], { animate: false }); // the Baltic proper, where the cables are
     root.addTo(map);
+    map.attributionControl.addAttribution(SOURCES);
     loadBuoys().catch(() => {}); // the ships still work without the buoy layer
+    loadJamming().catch(() => {});
     poll();
     timer = setInterval(poll, POLL_MS);
   }
@@ -118,6 +136,7 @@
     active = false;
     clearInterval(timer);
     map.removeLayer(root); selLayer.clearLayers();
+    map.attributionControl.removeAttribution(SOURCES);
     map.addLayer(R.layers.buoys);
     $('shipsLegend').innerHTML = legendHTML;
     $('pushchip').className = '';

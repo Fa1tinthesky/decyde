@@ -33,6 +33,7 @@ class BuoyIndex:
     def __init__(self, data):
         self.cables = data["cables"]
         self.count = len(data["b"])
+        self.rows = data["b"]
         self.grid = {}
         for lat, lon, ci in data["b"]:
             self.grid.setdefault(self._cell(lat, lon), []).append((lat, lon, ci))
