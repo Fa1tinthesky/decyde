@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+    <title>DECYDE | Underwater Cable Monitoring</title>
+
+    <link
+      rel="stylesheet"
+      href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    />
+
+    <link rel="stylesheet" href="/static/css/style.css" />
+  </head>
+
+  <body>
+    <header>
+      <h2>DECYDE</h2>
+      <div id="connectionStatus">Connecting to AIS...</div>
+    </header>
+
+    <main>
+      <div id="map"></div>
+
+      <aside class="panel">
+        <!-- AIS MONITORING -->
+        <section>
+          <h3>AIS Monitoring</h3>
+
+          <p>
+            Vessels:
+            <strong id="vesselCount">0</strong>
+          </p>
+
+          <p>
+            Last event:
+            <span id="lastEvent">Waiting...</span>
+          </p>
+        </section>
+
+        <hr />
+
+        <!-- VESSEL STATISTICS -->
+        <section>
+          <h3>Vessel Statistics</h3>
+
+          <p>
+            <span class="status-dot vessel-updated"></span>
+            Updated:
+            <strong id="vesselUpdatedCount">0</strong>
+          </p>
+
+          <p>
+            <span class="status-dot vessel-stale"></span>
+            Stale:
+            <strong id="vesselStaleCount">0</strong>
+          </p>
+
+          <p>
+            <span class="status-dot vessel-old"></span>
+            Not updated:
+            <strong id="vesselNonUpdatedCount">0</strong>
+          </p>
+
+          <p>
+            <span class="status-dot coverage-dot"></span>
+            Vessels inside coverage:
+            <strong id="vesselCoverageCount">0</strong>
+          </p>
+
+          <p>
+            Total vessels:
+            <strong id="vesselTotalCount">0</strong>
+          </p>
+        </section>
+
+        <hr />
+
+        <!-- BUOY STATISTICS -->
+        <section>
+          <h3>Buoy Statistics</h3>
+
+          <p>
+            <span class="status-dot buoy-operational"></span>
+            Operational:
+            <strong id="buoyOperationalCount">0</strong>
+          </p>
+
+          <p>
+            <span class="status-dot buoy-error"></span>
+            Error:
+            <strong id="buoyErrorCount">0</strong>
+          </p>
+
+          <p>
+            <span class="status-dot buoy-offline"></span>
+            Offline:
+            <strong id="buoyOfflineCount">0</strong>
+          </p>
+
+          <p>
+            Total buoys:
+            <strong id="buoyTotalCount">0</strong>
+          </p>
+        </section>
+
+        <hr />
+
+        <!-- SHARED OBJECT DETAILS -->
+        <section>
+          <h3>Object Details</h3>
+
+          <div id="objectDetails">
+            <p>Select a vessel or buoy on the map.</p>
+          </div>
+        </section>
+
+        <hr />
+
+        <!-- MAP LAYERS -->
+        <section>
+          <h3>Map Layers</h3>
+
+          <label>
+            <input type="checkbox" id="showCables" checked />
+            Underwater cables
+          </label>
+
+          <label>
+            <input type="checkbox" id="showBuoys" checked />
+            Buoys
+          </label>
+
+          <label>
+            <input type="checkbox" id="showCoverage" checked />
+            Buoy coverage
+          </label>
+
+          <label>
+            <input type="checkbox" id="showVessels" checked />
+            Vessels
+          </label>
+        </section>
+      </aside>
+    </main>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script type="module" src="/static/js/main.js"></script>
+  </body>
+</html>
