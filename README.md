@@ -2,6 +2,10 @@
 
 Detecting ships that threaten Baltic seabed cables. This repo holds the pitch demo (an incident replay), research notes and the Verhaert Connect bridge.
 
+[![Demo film: two Baltic cables are cut 18 hours apart, then the same night plays again with Cable Watch and the second cable survives](demo/cable-watch-demo.gif)](demo/cable-watch-demo.mp4)
+
+[Watch the demo with sound](demo/cable-watch-demo.mp4) (28 s). The track is reconstructed from public reports and the response is simulated. Music: "Vanguard" by Scott Buckley, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). [More about the film](demo/README.md).
+
 ## Run the demo (replay + live data)
 
 One server serves the replay scenes and the **Live** tab (real AIS ships over the modelled buoy network):

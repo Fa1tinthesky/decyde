@@ -1,0 +1,262 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Cable Watch demo film</title>
+<link rel="stylesheet" href="/graphics/fonts.css">
+<style>body{margin:0;background:#000}canvas{display:block;width:100vw}</style>
+<canvas id="c" width="1920" height="1080"></canvas>
+<script src="/graphics/map_data.js"></script>
+<script src="/graphics/scenario.js"></script>
+<script src="/graphics/replay-core.js"></script>
+<script>
+// Every frame is a pure function of film time, so render.py can draw frames in any order.
+// Map data, ship track, buoys and event times come from the replay itself.
+const W = 1920, H = 1080, FPS = 60, DUR = 28.2;
+const S = window.SCN, cv = document.getElementById('c'), g = cv.getContext('2d');
+const C = { sea: '#0d1116', land: '#1b1e24', shore: '#30363f', cab: '#38bdf8', gas: '#f59e0b', red: '#ef4444', redT: '#ff6b6b', kin: '#a78bfa', vio: '#c4b5fd', yel: '#facc15', ora: '#fb923c', grn: '#34d399', text: '#ececf1', mute: '#a1a1ad', bg: '#0e0e10' };
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), lerp = (a, b, f) => a + (b - a) * f;
+const seg = (t, a, b) => clamp((t - a) / (b - a));
+const out = (x) => 1 - Math.pow(1 - x, 4), io = (x) => (x < .5 ? 8 * x ** 4 : 1 - Math.pow(-2 * x + 2, 4) / 2), io2 = (x) => x * x * (3 - 2 * x);
+const T = (s) => Date.parse(s.length < 12 ? `2024-11-${s}:00Z` : s), utc = (d, hm) => Date.parse(`2024-11-${d}T${hm}:00Z`);
+
+// ---- projection: web mercator at zoom 0..n, same as the replay's Leaflet map ----
+const mx = (lon) => (lon + 180) / 360 * 256;
+const my = (lat) => { const s = Math.sin(lat * Math.PI / 180); return (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * 256; };
+const cut1 = S.cuts.bcs, cut2 = S.cuts.clion, bcs = S.cables.bcs, clion = S.cables.clion;
+let LAND, IMG = {}, LAY;
+
+// ---- film time -> replay time ----
+const FREEZE = utc(17, '12:40');
+const CLOCK = [[0, utc(17, '07:44')], [.45, utc(17, '08:00')], [1.9, utc(17, '08:26')], [3.6, utc(18, '02:00')], [6.1, utc(18, '02:20')], [7.85, utc(17, '06:16')],
+  [9.9, utc(17, '06:30')], [10.8, utc(17, '06:40')], [11.7, utc(17, '06:52')], [14.4, utc(17, '07:35')], [15.8, utc(17, '07:38')], [16.65, utc(17, '08:05')], [18.5, utc(17, '08:20')], [20.4, FREEZE], [21.6, utc(18, '02:00')], [30, utc(18, '03:00')]];
+function keyed(K, t, ease) {
+  for (let i = 1; i < K.length; i++) if (t <= K[i][0]) return [K[i - 1], K[i], ease(seg(t, K[i - 1][0], K[i][0]))];
+  return [K[K.length - 1], K[K.length - 1], 1];
+}
+function sim(t) { const [a, b, f] = keyed(CLOCK, t, (x) => x); const e = (b[0] === 3.6 || b[0] === 7.85) ? io2(f) : f; return lerp(a[1], b[1], e); }
+const second = (t) => t >= 7.0; // from the rewind on we are in the "with Cable Watch" night
+const shipAt = (t) => RC.positionAt(S.track, second(t) ? Math.min(sim(t), FREEZE) : sim(t));
+
+// ---- camera: [time, lat, lon, zoom] ----
+const CAM = [[0, 56.80, 19.87, 10.9], [1.95, 56.775, 19.83, 10.75], [2.75, 56.32, 18.7, 8.5], [3.55, 55.86, 17.36, 10.7], [5.3, 55.85, 17.33, 10.6], [6.15, 56.45, 18.75, 8.05], [7.3, 56.5, 18.85, 8.1], [8.1, 56.88, 19.97, 9.6],
+  [9.7, 56.88, 19.97, 9.75], [10.4, 56.872, 19.96, 11.2], [11.7, 56.855, 19.94, 11.3], [12.3, 56.822, 19.89, 11.75], [13.9, 56.82, 19.885, 11.8], [14.6, 57.0, 20.2, 9.7], [15.7, 57.0, 20.2, 9.65]];
+const CAM3 = [[18.95, 56.72, 19.15, 8.9], [19.0, 56.72, 19.15, 8.9], [20.4, 56.66, 19.1, 8.9], [21.2, 56.1, 18.15, 9.0], [23, 56.1, 18.1, 9.05]];
+function cam(t) {
+  if (t >= 15.7 && t < 18.95) return null;
+  const [a, b, f] = keyed(t < 15.7 ? CAM : CAM3, t, io2);
+  const z = lerp(a[3], b[3], f);
+  return { x: lerp(mx(a[2]), mx(b[2]), f), y: lerp(my(a[1]), my(b[1]), f), z, cx: W / 2, cy: H / 2 };
+}
+const consoleCam = () => { const [x, y, w, h] = LAY.map; return { x: mx(LAY.center[1]), y: my(LAY.center[0]), z: LAY.zoom, cx: x + w / 2, cy: y + h / 2 }; };
+function mixCam(a, b, f) { return Object.fromEntries(Object.keys(a).map((k) => [k, lerp(a[k], b[k], f)])); }
+
+let K; // current camera
+const px = (lat, lon) => { const s = 2 ** K.z; return [(mx(lon) - K.x) * s + K.cx, (my(lat) - K.y) * s + K.cy]; };
+function line(pts, color, w, a = 1, dash) {
+  if (pts.length < 2 || a <= 0) return;
+  g.save(); g.globalAlpha *= a; g.strokeStyle = color; g.lineWidth = w; g.lineJoin = g.lineCap = 'round'; if (dash) g.setLineDash(dash);
+  g.beginPath(); pts.forEach((p, i) => (i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]))); g.stroke(); g.restore();
+}
+function text(s, x, y, size, o = {}) {
+  g.save(); g.globalAlpha *= o.a ?? 1; g.font = `${o.w || 500} ${size}px Barlow`; g.textAlign = o.al || 'left'; g.textBaseline = o.bl || 'alphabetic';
+  if (o.ls) g.letterSpacing = o.ls + 'px';
+  if (o.shadow !== 0) { g.shadowColor = 'rgba(6,9,12,.95)'; g.shadowBlur = o.shadow ?? 14; }
+  g.fillStyle = o.c || C.text; g.fillText(s, x, y); if (o.shadow !== 0) g.fillText(s, x, y); g.restore();
+}
+
+// ---- a cable whose light dies outward from the cut ----
+function cable(pts, cut, dead, t, w) {
+  const P = pts.map((p) => px(p[0], p[1])), c = px(cut.lat, cut.lon);
+  let bi = 0, bd = 1e9;
+  for (let i = 1; i < P.length; i++) { const [a, b] = [P[i - 1], P[i]], L = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2 || 1, f = clamp(((c[0] - a[0]) * (b[0] - a[0]) + (c[1] - a[1]) * (b[1] - a[1])) / L), d = Math.hypot(a[0] + (b[0] - a[0]) * f - c[0], a[1] + (b[1] - a[1]) * f - c[1]); if (d < bd) { bd = d; bi = i; } }
+  const sides = [[c, ...P.slice(0, bi).reverse()], [c, ...P.slice(bi)]];
+  if (dead <= 0) { const all = [...P.slice(0, bi), c, ...P.slice(bi)]; line(all, C.cab, w * 3.4, .13); line(all, C.cab, w); return; }
+  const gap = 15 * out(clamp(dead * 5)) * (w / 6), reach = 2600 * Math.pow(dead, 1.6);
+  sides.forEach((s, k) => {
+    let acc = 0; const dim = [], lit = [];
+    for (let i = 1; i < s.length; i++) {
+      const a = s[i - 1], b = s[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (!L) continue;
+      const at = (d) => [a[0] + (b[0] - a[0]) * d / L, a[1] + (b[1] - a[1]) * d / L];
+      const lo = Math.max(acc, gap), hi = acc + L;
+      if (hi > lo) { if (lo < reach) { dim.push(at(lo - acc), at(Math.min(hi, reach) - acc)); } if (hi > reach) lit.push(at(Math.max(lo, reach) - acc), at(L)); }
+      acc = hi;
+    }
+    if (lit.length) { line(lit, C.cab, w * 3.4, .13); line(lit, C.cab, w); const h = lit[0]; if (reach < 2500) glow(h[0], h[1], 46, '56,189,248', .9); }
+    line(dim, '#46505c', w * .8);
+    // frayed end: the red tip bends away from the cable's line
+    const e = s.find((_, i) => i > 0 && Math.hypot(s[i][0] - c[0], s[i][1] - c[1]) > 1); if (e) {
+      const L = Math.hypot(e[0] - c[0], e[1] - c[1]), u = [(e[0] - c[0]) / L, (e[1] - c[1]) / L], n = [-u[1], u[0]], q = 16 * out(clamp(dead * 4)) * (k ? 1 : -1) * w / 6;
+      line([[c[0] + u[0] * (gap + 44), c[1] + u[1] * (gap + 44)], [c[0] + u[0] * (gap + 20) + n[0] * q * .35, c[1] + u[1] * (gap + 20) + n[1] * q * .35], [c[0] + u[0] * gap + n[0] * q, c[1] + u[1] * gap + n[1] * q]], C.red, w);
+    }
+  });
+}
+function glow(x, y, r, rgb, a) { const q = g.createRadialGradient(x, y, 0, x, y, r); q.addColorStop(0, `rgba(${rgb},${a})`); q.addColorStop(1, `rgba(${rgb},0)`); g.fillStyle = q; g.fillRect(x - r, y - r, 2 * r, 2 * r); }
+function burst(at, dt) {
+  if (dt < 0 || dt > 1.1) return; const [x, y] = px(at.lat, at.lon);
+  glow(x, y, 420, '239,68,68', .55 * (1 - clamp(dt / .45)));
+  for (const d of [0, .12]) { const f = seg(dt, d, d + .8); if (f > 0 && f < 1) { g.save(); g.globalAlpha = 1 - f; g.strokeStyle = C.red; g.lineWidth = 7 * (1 - f) + 1; g.beginPath(); g.arc(x, y, 30 + 330 * out(f), 0, 7); g.stroke(); g.restore(); } }
+  for (let i = 0; i < 34; i++) { const an = i * 2.399, sp = 120 + (i * 73 % 260), f = out(clamp(dt / .8)), l = 16 * (1 - clamp(dt / .8)); const X = x + Math.cos(an) * sp * f, Y = y + Math.sin(an) * sp * f; line([[X, Y], [X + Math.cos(an) * l, Y + Math.sin(an) * l]], i % 3 ? C.redT : '#ffd4c9', 2.6, 1 - clamp(dt / .8)); }
+}
+
+function arrow(x, y, rot, size, fill, stroke, lw = 2) { g.save(); g.translate(x, y); g.rotate(rot); g.scale(size, size); g.beginPath(); g.moveTo(0, -11); g.lineTo(7, 9); g.lineTo(0, 4); g.lineTo(-7, 9); g.closePath(); g.fillStyle = fill; g.fill(); g.strokeStyle = stroke; g.lineWidth = lw; g.lineJoin = 'round'; g.stroke(); g.restore(); }
+function tag(s, x, y, c, f) { if (f <= 0) return; g.save(); g.globalAlpha *= clamp(f * 2); g.font = '600 26px Barlow'; g.letterSpacing = '1px'; const w = g.measureText(s).width + 32; g.fillStyle = C.bg; g.strokeStyle = c; g.lineWidth = 2.5; g.beginPath(); g.roundRect(x, y - 22 + 12 * (1 - out(f)), w, 44, 22); g.fill(); g.stroke(); g.fillStyle = c; g.textBaseline = 'middle'; g.fillText(s, x + 16, y + 1 + 12 * (1 - out(f))); g.restore(); }
+
+const buoyList = S.buoys, near = buoyList.filter((b) => b.cluster === 'C4');
+function world(t) {
+  const now = sim(t), big = clamp((K.z - 8) / 2.5), w = lerp(4, 8.5, big), s2 = second(t);
+  g.fillStyle = C.sea; g.fillRect(0, 0, W, H);
+  // graticule every 0.25 degrees gives the open sea a sense of speed
+  g.save(); g.globalAlpha = .5; const st = K.z > 9.9 ? .05 : .25;
+  for (let lo = Math.floor(13 / st) * st; lo < 24; lo += st) { const x = px(56, lo)[0]; if (x > -5 && x < W + 5) line([[x, 0], [x, H]], '#1a2129', 1); }
+  for (let la = 54; la < 59; la += st / 2) { const y = px(la, 19)[1]; if (y > -5 && y < H + 5) line([[0, y], [W, y]], '#1a2129', 1); }
+  g.restore();
+  const s = 2 ** K.z; g.save(); g.translate(K.cx, K.cy); g.scale(s, s); g.translate(-K.x, -K.y); g.fillStyle = C.land; g.fill(LAND, 'evenodd'); g.strokeStyle = C.shore; g.lineWidth = 2 / s; g.stroke(LAND); g.restore();
+  const ln = (f) => (f.t === 'LineString' ? [f.g] : f.g);
+  D.pip.forEach((f) => ln(f).forEach((l) => line(l.map((p) => px(p[1], p[0])), C.gas, 2, .28)));
+  D.cab.forEach((f) => ln(f).forEach((l) => line(l.map((p) => px(p[1], p[0])), C.cab, 2, .22)));
+
+  // cables: dead = how far the darkness has spread. The rewind runs it backwards.
+  const heal = 1 - seg(t, 6.3, 7.3);
+  const d1 = t < 7 ? seg(t, .45, 2.4) * heal : now >= utc(17, '08:00') ? seg(t, 17.0, 18.6) : 0;
+  const d2 = t < 7 ? seg(t, 3.6, 5.4) * (1 - seg(t, 6.15, 6.8)) : 0;
+  cable(clion, cut2, d2, t, w); cable(bcs, cut1, d1, t, w);
+
+  // other ships
+  S.bg.forEach((b) => { const p = RC.positionAt(b.pts, now), [x, y] = px(p.lat, p.lon); g.fillStyle = '#6b7280'; g.beginPath(); g.arc(x, y, lerp(3.5, 6, big), 0, 7); g.fill(); });
+
+  // ship track: solid while AIS is on, dotted while it is off
+  const tShip = s2 ? Math.min(now, FREEZE) : now, ship = shipAt(t), segs = [];
+  S.track.forEach((p) => { const q = Date.parse(p.t); if (q > tShip || q < utc(17, '00:00')) return; if (!segs.length || segs.at(-1).ais !== p.ais) segs.push({ ais: p.ais, pts: segs.length ? [segs.at(-1).pts.at(-1)] : [] }); segs.at(-1).pts.push(px(p.lat, p.lon)); });
+  if (segs.length) segs.at(-1).pts.push(px(ship.lat, ship.lon));
+  segs.forEach((q) => line(q.pts, C.yel, lerp(3, 5, big), .9, q.ais ? null : [1, lerp(9, 15, big)]));
+
+  if (s2 && t > 8.1) buoys(t, big);
+  // ghost of the real second cut
+  const gh = seg(t, 20.75, 21.15);
+  if (gh > 0 && t < 23) { const [x, y] = px(cut2.lat, cut2.lon); g.save(); g.globalAlpha = gh; g.strokeStyle = C.redT; g.lineWidth = 4; g.setLineDash([13, 10]); g.beginPath(); g.arc(x, y, 58 + 30 * (1 - out(gh)), t * .5, t * .5 + 6.283); g.stroke(); g.restore(); text('Real cut, 02:00 UTC', x + 82, y + 66, 32, { c: C.redT, a: gh }); glow(x, y, 130, '56,189,248', .35 * gh); }
+
+  // hull and anchor
+  const [x, y] = px(ship.lat, ship.lon), q = RC.positionAt(S.track, tShip + 6e5), [x2, y2] = px(q.lat, q.lon), rot = Math.atan2(y2 - y, x2 - x) + Math.PI / 2, sz = lerp(1.7, 3.5, big);
+  const drag = (now > utc(17, '06:20') && !(s2 && now >= FREEZE));
+  if (drag && big > .25) { const jit = Math.sin(t * 47) * 2.2 * big, bx = x - Math.sin(rot) * sz * 27, by = y + Math.cos(rot) * sz * 27; line([[x - Math.sin(rot) * sz * 7, y + Math.cos(rot) * sz * 7], [bx + jit, by - jit]], C.text, 2.5, big * .85, [6, 5]); g.save(); g.translate(bx + jit, by - jit); g.rotate(rot); g.scale(sz / 3.5, sz / 3.5); g.globalAlpha *= big; g.strokeStyle = C.text; g.lineWidth = 5; g.lineCap = 'round'; g.beginPath(); g.moveTo(0, -15); g.lineTo(0, 11); g.moveTo(-14, 2); g.quadraticCurveTo(-11, 14, 0, 14); g.quadraticCurveTo(11, 14, 14, 2); g.moveTo(-7, -8); g.lineTo(7, -8); g.stroke(); g.restore(); }
+  const dark = !ship.ais && !(s2 && t > 20.4);
+  if (s2 && t > 10.8 && t < 23) { const lv = now >= utc(17, '08:05') ? C.red : now >= utc(17, '07:36') ? C.ora : C.yel; for (const o of [0, .5]) { const f = ((t - 10.8) * 1.1 + o) % 1; g.save(); g.globalAlpha = (1 - f) * .8; g.strokeStyle = lv; g.lineWidth = 3; g.beginPath(); g.arc(x, y, sz * (10 + 20 * f), 0, 7); g.stroke(); g.restore(); } }
+  arrow(x, y, rot, sz, dark ? C.bg : C.yel, dark ? C.yel : C.bg, dark ? 2.2 : 1.5);
+  burst(cut1, t - .45); if (t < 7) burst(cut2, t - 3.6);
+  if (t > 18.4 && t < 23) guard(t);
+  if (t > 13.9 && t < 15.9) satellite(t);
+}
+
+function buoys(t, big) {
+  const a = seg(t, 9.9, 10.5);
+  buoyList.forEach((b) => { const [x, y] = px(b.lat, b.lon); if (x < -50 || x > W + 50) return; const n = near.indexOf(b), hear = n >= 0 && n < 3 ? seg(t, 12.25 + n * .3, 12.5 + n * .3) : 0; g.save(); g.globalAlpha = a;
+    if (hear > 0 && t < 16) { glow(x, y, 80, '167,139,250', .7 * hear); g.strokeStyle = C.vio; g.lineWidth = 3; g.beginPath(); g.arc(x, y, 22, 0, 7); g.stroke(); }
+    g.fillStyle = hear > .5 ? '#fff' : C.kin; g.strokeStyle = C.bg; g.lineWidth = 2; g.beginPath(); g.arc(x, y, lerp(5, 11, big), 0, 7); g.fill(); g.stroke(); g.restore(); });
+  // sound of the dragging chain spreads from the anchor through the water
+  if (t > 11.6 && t < 14.3) { const p = shipAt(t), [x, y] = px(p.lat, p.lon); g.save(); g.beginPath(); g.rect(0, 0, W, H); g.clip(); const env = seg(t, 11.6, 12) * (1 - seg(t, 13.9, 14.3));
+    for (let k = 0; k < 9; k++) { const f = ((t - 11.6) * .62 + k / 9) % 1, born = (t - 11.6) * .62 + k / 9 >= 1 || f * 900 < (t - 11.6) * 620; if (!born) continue; g.globalAlpha = env * (1 - f) * .75; g.strokeStyle = C.vio; g.lineWidth = 3.5 * (1 - f) + 1; g.beginPath(); for (let i = 0; i <= 140; i++) { const an = i / 140 * Math.PI * 2, r = 60 + f * 820 + Math.sin(an * 34 + k * 5) * 9 * (1 - f) * (Math.sin(t * 40 + k) * .4 + .8); g[i ? 'lineTo' : 'moveTo'](x + Math.cos(an) * r, y + Math.sin(an) * r); } g.stroke(); } g.restore(); }
+}
+
+function satellite(t) {
+  const f = seg(t, 13.9, 15.9), c = S.clusters.find((q) => q.id === 'C4'), [bx, by] = px(c.lat, c.lon), x = lerp(1640, 1130, f), y = lerp(150, 540, f) - 60, L = out(seg(t, 14.4, 14.75));
+  line([[1900, -50], [840, 760]], C.kin, 2.5, .5 * seg(t, 13.9, 14.3), [2, 13]);
+  if (L > 0) { const e = [lerp(bx, x, L), lerp(by, y, L)]; line([[bx, by], e], C.kin, 12, .2); line([[bx, by], e], C.vio, 3.5, 1, [12, 9]);
+    for (let i = 0; i < 9; i++) { const p = ((t - 14.4) * 1.5 - i * .11); if (p > 0 && p < 1) { const X = lerp(bx, x, p), Y = lerp(by, y, p); g.save(); g.translate(X, Y); g.rotate(Math.atan2(y - by, x - bx)); g.fillStyle = '#fff'; g.fillRect(-9, -6, 18, 12); g.restore(); } } }
+  g.save(); g.translate(x, y); g.rotate(-.75); g.scale(1.9, 1.9); g.strokeStyle = C.vio; g.fillStyle = '#16161a'; g.lineWidth = 2.4; g.lineJoin = 'round'; for (const k of [-1, 1]) { g.beginPath(); g.rect(k * 9 + (k < 0 ? -21 : 0), -7, 21, 14); g.fill(); g.stroke(); g.beginPath(); g.moveTo(k * 19.5, -7); g.lineTo(k * 19.5, 7); g.stroke(); } g.beginPath(); g.rect(-8, -8, 16, 16); g.fill(); g.stroke(); g.restore();
+  text('Kinéis satellite', x + 72, y + 12, 30, { c: C.vio, a: seg(t, 14, 14.3) });
+}
+
+const CG = [[57.64, 18.27], [57.58, 18.06], [57.2, 17.93], [56.86, 18.03], [56.72, 18.5]];
+function guard(t) {
+  const d = RC.positionAt(S.track, FREEZE), route = CG.concat([[d.lat - .035, d.lon + .07]]), f = lerp(.35, 1, io2(seg(t, 18.7, 20.35))), p = RC.alongPath(route, f), q = RC.alongPath(route, Math.min(1, f + .02)), P = [];
+  for (let i = 0; i <= 60; i++) P.push(px(...RC.alongPath(route, f * i / 60)));
+  line(P, C.grn, 4.5, .75); const [x, y] = px(p[0], p[1]), [x2, y2] = px(q[0], q[1]); if (f < 1) guard.r = Math.atan2(y2 - y, x2 - x) + Math.PI / 2;
+  arrow(x, y, f < 1 ? guard.r : 2.2, 2.4, C.grn, C.bg, 1.5); text('Coast guard', x - 34, y + 48, 30, { c: C.grn, al: 'right', a: 1 - seg(t, 20.5, 20.8) });
+}
+
+// ---- the real console, captured from graphics/replay.html ----
+function consoleShot(t) {
+  const enter = io(seg(t, 15.7, 16.35)), leave = io(seg(t, 18.4, 18.95)), rail = io2(seg(t, 16.72, 17.12)) * (1 - seg(t, 18.4, 18.7)), pan = t >= 17.33 ? 1 : 0;
+  const from = { x: mx(20.2), y: my(57), z: 9.65, cx: W / 2, cy: H / 2 }, to = { x: mx(19.15), y: my(56.72), z: 8.9, cx: W / 2, cy: H / 2 }, cc = consoleCam();
+  K = t < 16.8 ? mixCam(from, cc, enter) : mixCam(cc, to, leave); world(t);
+  const im = t < 16.65 ? IMG.warning : IMG.alert, a = t < 16.8 ? seg(enter, .72, 1) : 1 - seg(leave, 0, .3);
+  const [rx, ry, rw] = LAY.rail, z = lerp(1, 2.05, rail), top = lerp(300 - ry * 2.05, 470 - LAY.evidence[1] * 2.05, pan);
+  if (rail > 0) { g.save(); g.globalAlpha = rail; g.fillStyle = C.bg; g.fillRect(0, 0, W, H); g.restore(); }
+  g.save(); g.globalAlpha = a;
+  g.translate(lerp(0, W - (rx + rw + 34) * 2.05, rail), lerp(0, top, rail)); g.scale(z, z);
+  g.drawImage(im, 0, 0, W, H);
+  const hit = t - 16.65; if (hit >= 0 && hit < .7) { const [x, y, w, h] = LAY.status; g.strokeStyle = C.red; g.globalAlpha = a * (1 - hit / .7); g.lineWidth = 3; g.beginPath(); const e = 26 * out(hit / .7); g.roundRect(x - e, y - e, w + 2 * e, h + 2 * e, 24 + e); g.stroke(); }
+  g.restore();
+  if (rail > 0) { const gr = g.createLinearGradient(0, 0, 980, 0); gr.addColorStop(0, 'rgba(14,14,16,.97)'); gr.addColorStop(.9, 'rgba(14,14,16,.95)'); gr.addColorStop(1, 'rgba(14,14,16,0)'); g.save(); g.globalAlpha = rail; g.fillStyle = gr; g.fillRect(0, 0, 980, H); g.restore(); }
+}
+
+// ---- the ship's track straightens into the timeline ----
+const A0 = utc(17, '06:40'), A1 = utc(18, '02:00');
+const TP = S.track.map((p) => ({ ...p, q: Date.parse(p.t) })).filter((p) => p.q >= A0 && p.q <= A1);
+function timeline(t) {
+  const f = io(seg(t, 21.85, 23.3)), X = (q) => lerp(300, 1620, (q - A0) / (A1 - A0)), Y = 760, end = seg(t, 25.0, 25.18);
+  K = cam(Math.min(t, 23));
+  if (f < 1) { world(t); g.fillStyle = C.bg; g.globalAlpha = seg(f, .05, .75); g.fillRect(0, 0, W, H); g.globalAlpha = 1; } else { g.fillStyle = C.bg; g.fillRect(0, 0, W, H); }
+  g.save(); g.globalAlpha = 1 - end;
+  const P = TP.map((p, i) => { const m = px(p.lat, p.lon), l = clamp(f * 1.35 - .35 * i / TP.length); return [lerp(m[0], X(p.q), l), lerp(m[1], Y, l)]; });
+  const done = io2(seg(t, 22.5, 23.5)), n = Math.max(2, Math.round(done * P.length)); line(P, '#3a414b', 7, clamp(f * 3)); line(P.slice(0, n), C.grn, 9); if (done > 0 && done < 1) glow(P[n - 1][0], P[n - 1][1], 70, '52,211,153', .9);
+  const at = (q) => P[Math.round((q - A0) / (A1 - A0) * (P.length - 1))], lab = seg(t, 23.0, 23.4);
+  const mark = (q, c, l1, l2, dash, dy) => { const [x, y] = at(q); g.save(); g.translate(x, y); g.rotate(Math.PI / 4); g.globalAlpha *= clamp(f * 2); g.fillStyle = dash ? C.bg : c; g.strokeStyle = c; g.lineWidth = 4; if (dash) g.setLineDash([6, 5]); g.fillRect(-13, -13, 26, 26); g.strokeRect(-13, -13, 26, 26); g.restore(); text(l1, x, y + dy, 32, { al: 'center', a: lab, shadow: 0 }); text(l2, x, y + dy + 38, 28, { al: 'center', a: lab, c: C.mute, w: 400, shadow: 0 }); };
+  mark(A0, C.yel, 'First alert', '06:40', 0, 68); mark(utc(17, '08:00'), C.red, 'First cut', '08:00', 0, -76); mark(A1, C.redT, 'Second cut', 'in reality, 02:00', 1, 68);
+  g.restore();
+  if (end > 0) { const e = out(seg(t, 25.2, 25.7)); // the line closes to become the mark's cable
+    const w = lerp(660, 330, io(seg(t, 25.0, 25.6))); line([[W / 2 - w, lerp(Y, 640, io(seg(t, 25, 25.6)))], [W / 2 + w, lerp(Y, 640, io(seg(t, 25, 25.6)))]], C.cab, 8, end);
+    text('Cable Watch', W / 2, 560, 150, { al: 'center', w: 300, a: e, shadow: 0 }); text('Hear the anchor before the next cable breaks.', W / 2, 735, 48, { al: 'center', a: seg(t, 25.5, 25.9), shadow: 0 }); text('CASSINI Hackathon 2026  ·  Prototype', W / 2, 805, 32, { al: 'center', c: C.mute, w: 400, a: seg(t, 25.7, 26.1), shadow: 0 }); }
+}
+
+// the counter is drawn outside the shutter so that its digits stay sharp
+function warning(t) {
+  if (t < 22.4 || t > 25.5) return;
+  const done = io2(seg(t, 22.5, 23.5)), end = seg(t, 25.0, 25.18), m = Math.round(1160 * done), pop = 1 + .05 * (1 - out(seg(t, 23.5, 23.9))) * (t >= 23.5 ? 1 : 0);
+  g.save(); g.globalAlpha = seg(t, 22.4, 22.7) * (1 - end); g.translate(W / 2, 470); g.scale(pop, pop); text(`${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} min`, 0, 0, 190, { al: 'center', c: t >= 23.5 ? C.grn : C.text, shadow: 0 }); g.restore();
+  text('of warning before the second cut', W / 2, 560, 54, { al: 'center', a: seg(t, 23.5, 23.75) * (1 - end), shadow: 0 });
+}
+function name(s, lat, lon, t, a, b, al) { if (t < a || t > b || !K) return; const [x, y] = px(lat, lon); text(s, x, y, 32, { c: C.cab, al, a: seg(t, a, a + .2) * (1 - seg(t, b - .15, b)) }); }
+// ---- words: one line, one place ----
+const LINES = [[.7, 2.25, 'A Baltic cable is cut.'], [3.7, 5.55, 'Eighteen hours later, so is another.'], [5.95, 7.75, 'What if someone had heard it?'], [9.95, 11.5, 'The ship goes dark near a cable.'], [11.75, 13.9, 'Buoys hear its anchor dragging.'], [14.1, 15.65, 'A satellite relays the report.'], [19.0, 20.6, 'The coast guard steps in.'], [20.8, 22.0, 'The second cable stays intact.']];
+function words(t) {
+  LINES.forEach(([a, b, s]) => { if (t < a || t > b) return; const i = out(seg(t, a, a + .22)), o = seg(t, b - .12, b); g.save(); const gr = g.createLinearGradient(0, 0, 0, 260); gr.addColorStop(0, 'rgba(9,12,16,.9)'); gr.addColorStop(1, 'rgba(9,12,16,0)'); g.globalAlpha = seg(t, a - .1, a + .2) * (1 - o); g.fillStyle = gr; g.fillRect(0, 0, W, 260); g.restore(); text(s, W / 2 + 26 * (1 - i), 150, 76, { al: 'center', a: i * (1 - o) }); });
+  const tt = seg(t, 8.1, 8.2) * (1 - seg(t, 9.6, 9.85));
+  if (tt > 0) { g.save(); g.globalAlpha = tt; g.fillStyle = 'rgba(9,12,16,.72)'; g.fillRect(0, 0, W, H); const z = 1 + .09 * (1 - out(seg(t, 8.1, 8.5))); g.translate(W / 2, H / 2); g.scale(z, z); text('Same night. With Cable Watch.', 0, 28, 108, { al: 'center', w: 500 }); g.restore(); }
+  const r = 1 - seg(t, 18.35, 18.5), r1 = seg(t, 16.95, 17.12) * r, r2 = seg(t, 17.33, 17.45) * r; if (r1 > 0) { text('An alert,', 110, 520, 100, { a: r1, shadow: 0 }); text('with evidence.', 110, 630, 100, { a: r2, shadow: 0 }); }
+  warning(t);
+  name('BCS East-West Interlink', 56.712, 20.01, t, .15, 1.95, 'left'); name('C-Lion1', 55.93, 17.62, t, 3.75, 5.3, 'right'); name('C-Lion1', 56.09, 18.36, t, 21.0, 21.85, 'left');
+  // clock and honesty label
+  if (t < 15.7 || (t > 18.9 && t < 22)) {
+    const d = new Date(sim(t)), a = (t < 15.7 ? 1 - seg(t, 15.55, 15.7) : seg(t, 18.9, 19.15) * (1 - seg(t, 21.8, 22))) * (1 - tt);
+    text(`${d.getUTCDate()} NOV 2024 · ${d.toISOString().slice(11, 16)} UTC`, 60, H - 62, 46, { w: 300, a });
+    const l = second(t) ? 'Track reconstructed · response simulated' : 'Reconstructed from public reports'; text(l, W - 60, H - 64, 28, { w: 500, al: 'right', c: second(t) ? C.vio : C.yel, a });
+  }
+  if (t > 23.2) text('Track reconstructed from public reports · response simulated', W / 2, H - 64, 28, { al: 'center', c: C.vio, a: seg(t, 23.2, 23.6), shadow: 0 });
+  if (t > 10.8 && t < 11.6 && K) { const p = shipAt(t), [x, y] = px(p.lat, p.lon); tag('WATCH', x + 110, y - 4, C.yel, seg(t, 10.8, 11.05)); }
+  if (t > 9.95 && t < 10.8 && K) { const p = shipAt(t), [x, y] = px(p.lat, p.lon); text('AIS signal lost', x + 100, y + 8, 34, { c: C.yel, a: seg(t, 9.95, 10.15) }); }
+  if (t > 13.0 && t < 13.95 && K) { const p = shipAt(t), [x, y] = px(p.lat, p.lon); tag('3 of 4 buoys', x + 120, y - 60, C.vio, seg(t, 13.0, 13.2)); }
+}
+
+function picture(t) {
+  if (t >= 15.7 && t < 18.95) consoleShot(t); else if (t >= 21.85) timeline(t); else { K = cam(t); world(t); }
+}
+const acc = document.createElement('canvas'); acc.width = W; acc.height = H; const ag = acc.getContext('2d');
+const FAST = [[1.95, 3.58], [5.3, 6.15], [6.15, 7.9], [9.7, 10.4], [11.7, 12.3], [13.9, 14.6], [15.7, 16.4], [16.7, 17.15], [18.4, 19.2], [20.4, 21.2], [21.85, 23.3], [25, 25.6]];
+window.frame = (i) => {
+  const t = i / FPS, fast = FAST.some(([a, b]) => t >= a && t < b), n = fast ? 6 : 1;
+  g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1;
+  if (n === 1) picture(t); else {
+    for (let k = 0; k < n; k++) { g.globalAlpha = 1; picture(t + (k / n - .5) * .6 / FPS); ag.globalAlpha = 1 / (k + 1); ag.drawImage(cv, 0, 0); }
+    g.globalAlpha = 1; g.drawImage(acc, 0, 0);
+  }
+  words(t);
+};
+window.ready = (async () => {
+  const j = (u) => fetch(u).then((r) => r.json()), im = (u) => new Promise((ok, no) => { const e = new Image(); e.onload = () => ok(e); e.onerror = no; e.src = u; });
+  const [land, lay, w, a] = await Promise.all([j('assets/land.json'), j('assets/layout.json'), im('assets/warning.jpg'), im('assets/alert.jpg')]);
+  await Promise.all([300, 400, 500, 600].map((x) => document.fonts.load(`${x} 40px Barlow`, 'Aé·’')));
+  LAND = new Path2D(); land.forEach((r) => { r.forEach((p, i) => LAND[i ? 'lineTo' : 'moveTo'](mx(p[0]), my(p[1]))); LAND.closePath(); });
+  LAY = lay; IMG = { warning: w, alert: a }; return Math.round(DUR * FPS);
+})();
+if (location.hash === '#play') ready.then((n) => { const t0 = performance.now(); (function f() { frame(Math.floor((performance.now() - t0) / 1000 * FPS) % n); requestAnimationFrame(f); })(); });
+</script>
