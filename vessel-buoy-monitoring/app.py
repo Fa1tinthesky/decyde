@@ -8,6 +8,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.gzip import GZipMiddleware
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
@@ -25,6 +26,8 @@ async def lifespan(app):
 
 app = FastAPI(lifespan=lifespan)
 app.add_middleware(GZipMiddleware, minimum_size=1000)
+# Another site can point its own name at 127.0.0.1 and then read our answers (DNS rebinding).
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
 
 
 @app.middleware("http")
@@ -32,6 +35,8 @@ async def revalidate(request, call_next):
     """Browsers must re-check files (cheap 304 via ETag), so an edit or git pull shows up on reload."""
     response = await call_next(request)
     response.headers.setdefault("Cache-Control", "no-cache")
+    # Without this, any website could load att-config.js as a script and read the device token.
+    response.headers["Cross-Origin-Resource-Policy"] = "same-origin"
     return response
 
 for r in (ais, cables, buoys, coverage, vessels, live):
